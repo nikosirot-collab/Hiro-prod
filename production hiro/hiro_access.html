@@ -430,11 +430,13 @@ function goHome(){
             <th colspan="2" class="th-paita col-sep">Paita</th>
             <th colspan="2" class="col-sep">Ville</th>
             <th colspan="2" class="col-sep">Asia</th>
+            <th colspan="2" class="col-sep">Événement</th>
             <th class="col-sep" rowspan="2">Marmites</th>
             <th rowspan="2">Temps (min)</th>
             <th rowspan="2">Kg riz</th>
           </tr>
           <tr>
+            <th class="col-sep">Boules</th><th>Bacs</th>
             <th class="col-sep">Boules</th><th>Bacs</th>
             <th class="col-sep">Boules</th><th>Bacs</th>
             <th class="col-sep">Boules</th><th>Bacs</th>
@@ -495,10 +497,12 @@ function goHome(){
             <th colspan="2" class="th-paita col-sep">Paita</th>
             <th colspan="2" class="col-sep">Ville</th>
             <th colspan="2" class="col-sep">Asia</th>
+            <th colspan="2" class="col-sep">Événement</th>
             <th class="col-sep">Total</th>
           </tr>
           <tr>
             <th></th>
+            <th class="col-sep">Riz</th><th>Rolls</th>
             <th class="col-sep">Riz</th><th>Rolls</th>
             <th class="col-sep">Riz</th><th>Rolls</th>
             <th class="col-sep">Riz</th><th>Rolls</th>
@@ -728,7 +732,7 @@ function _fbPoll(docId, onData, interval=5000) {
 
 <script>
 const DAYS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
-const SHOPS=['dsm','mgt','paita','ville','asia'];
+const SHOPS=['dsm','mgt','paita','ville','asia','evenement'];
 // Calculs de riz en kg CRU. 1 bac (250 boules) = 2,4 kg cru.
 const KG_MARMITE=5;
 const DATE_MARMITE_5KG='2026-10-02';   // à partir de cette date : marmites de 5 kg ; avant : 6 kg (ancien calcul conservé)
@@ -751,6 +755,7 @@ function calcMarmites(bacs,isDim,dStr){   // ANCIEN calcul, uniquement pour les 
 function rollJour(s,dStr,isDim,riz,src){
   src=src||data;
   if(s==='asia'){ const a=src[dStr+'__r__asia']; return a!==undefined?a:(isDim?0:NB_ROLLS_ASIA); }
+  if(s==='evenement'){ const e=src[dStr+'__r__evenement']; return e!==undefined?e:0; }   // événement : rolls saisis à la main dans Hiro Prod, 0 par défaut
   if(laboIsOff(s,dStr)||laboIsRizPoisson(s,dStr)) return 0;
   const mk=dStr+'__r__'+s;
   if(src[mk]!==undefined) return src[mk];
@@ -1043,7 +1048,7 @@ function detectChanges(newData){
     _snapshotLoaded=true;
     return;
   }
-  const SHOP_LABELS={dsm:'DSM',mgt:'MGT',paita:'Paita',ville:'Ville',asia:'Asia'};
+  const SHOP_LABELS={dsm:'DSM',mgt:'MGT',paita:'Paita',ville:'Ville',asia:'Asia',evenement:'Événement'};
   const changes=[];
   for(const [k,v] of Object.entries(newData)){
     if(k==='init') continue;
@@ -1169,8 +1174,8 @@ function render(){
   let rizCards='',fishCards='',rollCards='';
   let rizTbl='',fishTbl='',rollTbl='',thonTbl='',totTbl='';
   let totFS={dsm:{t:0,s:0,a:0,ta:0},mgt:{t:0,s:0,a:0,ta:0},paita:{t:0,s:0,a:0,ta:0},ville:{t:0,s:0,a:0,ta:0}};
-  let totRiz={dsm:0,mgt:0,paita:0,ville:0,asia:0};
-  let totRolls={dsm:0,mgt:0,paita:0,ville:0,asia:0};
+  let totRiz={dsm:0,mgt:0,paita:0,ville:0,asia:0,evenement:0};
+  let totRolls={dsm:0,mgt:0,paita:0,ville:0,asia:0,evenement:0};
   let totFish={t:0,s:0,a:0};
 
   for(let di=0;di<7;di++){
@@ -1213,11 +1218,12 @@ function render(){
       mgt:(laboIsOff('mgt',dStr)||laboIsRizPoisson('mgt',dStr))?0:(getR(dStr,'mgt')||getRolls(v.mgt,isDim)),
       paita:(laboIsOff('paita',dStr)||laboIsRizPoisson('paita',dStr))?0:(getR(dStr,'paita')||getRolls(v.paita,isDim)),
       ville:(laboIsOff('ville',dStr)||laboIsRizPoisson('ville',dStr))?0:(getR(dStr,'ville')||0),
-      asia:getR(dStr,'asia')||0
+      asia:getR(dStr,'asia')||0,
+      evenement:getR(dStr,'evenement')||0
     };
     const villeR=ar.ville;
-    const totDayRolls=ar.dsm+ar.mgt+ar.paita+ar.ville+ar.asia;
-    totRolls.dsm+=ar.dsm;totRolls.mgt+=ar.mgt;totRolls.paita+=ar.paita;totRolls.ville+=ar.ville;totRolls.asia+=ar.asia;
+    const totDayRolls=ar.dsm+ar.mgt+ar.paita+ar.ville+ar.asia+ar.evenement;
+    totRolls.dsm+=ar.dsm;totRolls.mgt+=ar.mgt;totRolls.paita+=ar.paita;totRolls.ville+=ar.ville;totRolls.asia+=ar.asia;totRolls.evenement+=ar.evenement;
 
     const tags=(isToday?`<span class="tag tag-today">Aujourd'hui</span>`:'')+(isDim?`<span class="tag tag-dim">Dim</span>`:'');
     const cardId=dStr.replace(/-/g,'');
@@ -1240,6 +1246,7 @@ function render(){
           <div class="data-row"><span class="data-label">Paita</span><span class="data-val">${v.paita||'—'} boules · ${bacs.paita||'—'} bacs</span></div>
           ${v.ville>0?`<div class="data-row"><span class="data-label">Ville</span><span class="data-val">${v.ville} boules · ${bacs.ville} bacs</span></div>`:''}
           ${v.asia>0?`<div class="data-row"><span class="data-label">Asia</span><span class="data-val">${v.asia} boules · ${bacs.asia} bacs</span></div>`:''}
+          ${v.evenement>0?`<div class="data-row"><span class="data-label">Événement</span><span class="data-val">${v.evenement} boules · ${bacs.evenement} bacs</span></div>`:''}
         </div>
         <div class="divider"></div>
         <div class="sum-grid">
@@ -1329,6 +1336,7 @@ function render(){
       <td class="${dc2} col-sep vmono">${v.paita||'—'}</td><td class="${dc2}">${bacs.paita||'—'}</td>
       <td class="${dc2} col-sep vmono">${v.ville||'—'}</td><td class="${dc2}">${bacs.ville||'—'}</td>
       <td class="${dc2} col-sep vmono">${v.asia||'—'}</td><td class="${dc2}">${bacs.asia||'—'}</td>
+      <td class="${dc2} col-sep vmono">${v.evenement||'—'}</td><td class="${dc2}">${bacs.evenement||'—'}</td>
       <td class="${dc2} col-sep" style="color:var(--dsm);font-weight:500;font-family:'DM Mono',monospace">${totBacs>0?fb(marmites)+(mj.legacy?'':`<span style="display:block;font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap;" title="Riz cuit : boules ${fr1(mj.kgB)} kg · rolls ${fr1(mj.kgR)} kg (${mj.nbRolls}) · pokés ${fr1(mj.kgP)} kg (${mj.nbPokes})">${fr1(mj.kgCru)} kg cru · ${fr1(mj.m)} → ${marmites}</span>`):'—'}${aCuireHtml}${cuitesHtml}</td>
       <td class="${dc2}" style="color:#5b4bb5;font-weight:500;font-family:'DM Mono',monospace">${totBacs>0?fb(temps):'—'}</td>
       <td class="${dc2}">${totBacs>0?fb(marmites*kgMarmite(dStr)):'—'}</td>
@@ -1350,6 +1358,7 @@ function render(){
       <td class="${dc2} col-sep vmono">${v.paita||'—'}</td><td class="${dc2} vmono" style="font-weight:500">${ar.paita||'—'}</td>
       <td class="${dc2} col-sep vmono">${v.ville||'—'}</td><td class="${dc2} vmono" style="font-weight:500">${ar.ville||'—'}</td>
       <td class="${dc2} col-sep vmono">${v.asia||'—'}</td><td class="${dc2} vmono" style="font-weight:500">${ar.asia||'—'}</td>
+      <td class="${dc2} col-sep vmono">${v.evenement||'—'}</td><td class="${dc2} vmono" style="font-weight:500">${ar.evenement||'—'}</td>
       <td class="${dc2} col-sep vmono" style="font-weight:600">${totDayRolls||'—'}</td>
     </tr>`;
 
@@ -1459,6 +1468,7 @@ function render(){
     <td class="td-tot col-sep">${totRiz.paita||'—'}</td><td class="td-tot">${fb(totRiz.paita/250)}</td>
     <td class="td-tot col-sep">${totRiz.ville||'—'}</td><td class="td-tot">${fb(totRiz.ville/250)}</td>
     <td class="td-tot col-sep">${totRiz.asia||'—'}</td><td class="td-tot">${fb(totRiz.asia/250)}</td>
+    <td class="td-tot col-sep">${totRiz.evenement||'—'}</td><td class="td-tot">${fb(totRiz.evenement/250)}</td>
     <td class="td-btot col-sep">${fb(wMarmites)}</td>
     <td class="td-btot">${fb(wTemps)} min (~${fb(Math.round(wTemps/7*10)/10)}/j)</td>
     <td class="td-btot">${fb(wKgRiz)}</td>
@@ -1472,7 +1482,7 @@ function render(){
     <td class="td-tot col-sep vt2">${totFS.ville.t}</td><td class="td-tot vs2">${totFS.ville.s}</td><td class="td-tot va2">${totFS.ville.a}</td><td class="td-tot" style="color:#c8a000">${totFS.ville.ta}</td>
   </tr>`;
 
-  const totAllRolls=totRolls.dsm+totRolls.mgt+totRolls.paita+totRolls.ville+totRolls.asia;
+  const totAllRolls=totRolls.dsm+totRolls.mgt+totRolls.paita+totRolls.ville+totRolls.asia+totRolls.evenement;
   if(document.getElementById('foot-rolls')) document.getElementById('foot-rolls').innerHTML=`<tr>
     <td class="td-tot td-day">Total</td>
     <td class="td-tot col-sep">—</td><td class="td-btot">${totRolls.dsm}</td>
@@ -1480,6 +1490,7 @@ function render(){
     <td class="td-tot col-sep">—</td><td class="td-btot">${totRolls.paita}</td>
     <td class="td-tot col-sep">—</td><td class="td-btot">${totRolls.ville||'—'}</td>
     <td class="td-tot col-sep">—</td><td class="td-btot">${totRolls.asia||'—'}</td>
+    <td class="td-tot col-sep">—</td><td class="td-btot">${totRolls.evenement||'—'}</td>
     <td class="td-btot col-sep">${totAllRolls}</td>
   </tr>`;
 
