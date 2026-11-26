@@ -68,8 +68,13 @@ exports.changePassword = onRequest(opts, handle((body) =>
 // Compteur d'essais par cible ET par IP (une IP qui se trompe ne bloque pas les autres réseaux).
 // La cible vient du navigateur : on ne l'utilise dans le chemin Firestore que si elle est connue
 // (sinon un « / » ou un texte libre fabriquerait un chemin de document arbitraire).
+// IP du client : Google ajoute la vraie adresse à la FIN de X-Forwarded-For ; ce qui précède est écrit par le client (falsifiable)
+const clientIp = (req) => {
+  const xff = String((req && req.get && req.get('x-forwarded-for')) || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return xff.length ? xff[xff.length - 1] : String((req && req.ip) || 'inconnue');
+};
 const ipKey = (req, target) => 'verify-' + (['staff', 'order', 'home'].includes(target) ? target : 'invalide') + '-' +
-  require('crypto').createHash('sha256').update(String((req && req.ip) || 'inconnue')).digest('hex').slice(0, 16);
+  require('crypto').createHash('sha256').update(clientIp(req)).digest('hex').slice(0, 16);
 
 exports.verifyAuth = onRequest(opts, handle((body, req) =>
   verifyAuth(body, { ...baseDeps, ...limiter('hiro-auth-limits/' + ipKey(req, body && body.target)) })));
