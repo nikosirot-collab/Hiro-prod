@@ -307,7 +307,15 @@ async function loadShopSummary(){
   el.innerHTML=rowsHtml;
 }
 loadShopSummary();
-setInterval(loadShopSummary,60000);
+var _shopTimer=setInterval(loadShopSummary,60000);
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){
+    if(_shopTimer){clearInterval(_shopTimer);_shopTimer=null;}
+  } else if(!_shopTimer){
+    loadShopSummary();
+    _shopTimer=setInterval(loadShopSummary,60000);
+  }
+});
 </script>
 
 </body>
