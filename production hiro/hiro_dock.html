@@ -438,7 +438,15 @@ async function loadAll(){
   }
   renderAll();
   loadThonFournisseurWeek();
-  setInterval(loadThonFournisseurWeek,15000);
+  var _thonTimer=setInterval(loadThonFournisseurWeek,15000);
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){
+      if(_thonTimer){clearInterval(_thonTimer);_thonTimer=null;}
+    } else if(!_thonTimer){
+      loadThonFournisseurWeek();
+      _thonTimer=setInterval(loadThonFournisseurWeek,15000);
+    }
+  });
 }
 function renderAll(){renderStock();renderCF();renderFoursView();renderAsia();}
 
