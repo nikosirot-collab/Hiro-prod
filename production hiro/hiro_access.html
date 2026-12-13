@@ -2454,18 +2454,30 @@ var LABO_ASIA_ENVOI=[
   {g:'Plats chauds',items:[['gyoza','Gyoza'],['siu_mai','Siu mai']]},
   {g:'Desserts',items:[['cheesecake_framboise','Cheesecake framboise'],['cheesecake_mangue','Cheesecake mangue'],['tiramisu','Tiramisu'],['ananas','Ananas']]},
   {g:'Tapas',items:[['nem','Nem'],['samossa','Samossa'],['tapas','Tapas'],['hasbrown','Hasbrown']]},
-  {g:'Au poids & divers',items:[['plat_poids','Plat au poids'],['saucisse','Saucisse'],['brochette','Brochette']]}
+  {g:'Au poids & divers',items:[['saucisse','Saucisse'],['brochette','Brochette']]}
 ];
-var LABO_ASIA_ENVOI_POIDS={plat_poids:1};
 
 function laboAsiaEnvoiRead(order){
   var d={};
   try{if(order&&order.asiaEnvoi)d=JSON.parse(order.asiaEnvoi)||{};}catch(e){}
+  // Compat : ancien format "plat_poids" -> liste de plats nommés
+  if(d.plat_poids){
+    var lp=d.plat_poids;delete d.plat_poids;
+    if(!d.plats)d.plats=[];
+    d.plats.push({n:'Plat au poids',q:lp.q||1,kg:lp.kg||0,d:lp.d||0});
+  }
   return d;
 }
 
+// Brouillon de la ligne d'ajout : conservé entre deux rafraîchissements automatiques (toutes les 10 s)
+var _laboAsiaDraft={};
+function laboAsiaDraftSet(shop,k,v){(_laboAsiaDraft[shop]=_laboAsiaDraft[shop]||{})[k]=v;}
+function laboAsiaDraftClear(shop,keys){var dr=_laboAsiaDraft[shop];if(dr)keys.forEach(function(k){delete dr[k];});}
+
 async function laboAsiaEnvoiSave(shop,data){
   if(shop==='asia') return;
+  // Sortir du champ en cours pour que l'affichage soit bien rafraîchi
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   var order=laboOrders[shop];
   if(!order){laboOrders[shop]={shop:shop,date:laboDs(laboDate)};order=laboOrders[shop];}
   var prev=order.asiaEnvoi, prevAt=order.asiaEnvoiAt;
@@ -2497,6 +2509,7 @@ function laboAsiaEnvoiAdd(shop){
   var e=d[key]||{q:0};
   e.q=(e.q||0)+qty;
   d[key]=e;
+  laboAsiaDraftClear(shop,['key','qty']);
   laboAsiaEnvoiSave(shop,d);
 }
 
@@ -2515,17 +2528,47 @@ function laboAsiaEnvoiRemove(shop,key,name){
   laboAsiaEnvoiSave(shop,d);
 }
 
-function laboAsiaEnvoiPoids(shop,key,val){
+// ── Plats au poids : nom libre + quantité à l'ajout, poids saisi ensuite ──
+function laboAsiaEnvoiAddPlat(shop){
+  var n=document.getElementById('asia-pname-'+shop), q=document.getElementById('asia-pqty-'+shop);
+  if(!n) return;
+  var name=(n.value||'').trim();
+  if(!name) return;
+  var qty=parseInt(q&&q.value)||1;
   var d=laboAsiaEnvoiRead(laboOrders[shop]);
-  if(!d[key]) return;
-  d[key].kg=parseFloat(val)||0;
+  if(!d.plats)d.plats=[];
+  d.plats.push({n:name,q:qty,kg:0,d:0});
+  laboAsiaDraftClear(shop,['pname','pqty']);
+  laboAsiaEnvoiSave(shop,d);
+}
+
+function laboAsiaEnvoiPlatQty(shop,i,val){
+  var v=Math.max(0,parseInt(val)||0);
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  if(!d.plats||!d.plats[i]) return;
+  if(v===0) d.plats.splice(i,1); else d.plats[i].q=v;
+  laboAsiaEnvoiSave(shop,d);
+}
+
+function laboAsiaEnvoiPlatRemove(shop,i,name){
+  if(!confirm('Retirer "'+name+'" de l\'envoi Asia ?')) return;
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  if(!d.plats||!d.plats[i]) return;
+  d.plats.splice(i,1);
+  laboAsiaEnvoiSave(shop,d);
+}
+
+function laboAsiaEnvoiPlatPoids(shop,i,val){
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  if(!d.plats||!d.plats[i]) return;
+  d.plats[i].kg=parseFloat(val)||0;
   laboAsiaEnvoiSave(shop,d);
 }
 
 // Même logique que laboTogglePlatDeduction, mais sans toucher vlibre / platDeduct (aucun impact production)
-function laboAsiaEnvoiDeduct(shop,key,grams){
+function laboAsiaEnvoiPlatDeduct(shop,i,grams){
   var d=laboAsiaEnvoiRead(laboOrders[shop]);
-  var e=d[key];
+  var e=d.plats&&d.plats[i];
   if(!e) return;
   var kg=e.kg||0, cur=e.d||0;
   if(cur) kg=Math.round((kg+cur/1000)*10)/10;
@@ -2538,49 +2581,53 @@ function laboAsiaEnvoiDeduct(shop,key,grams){
 function laboAsiaEnvoiBlock(shop,order){
   if(shop==='asia') return '';
   var d=laboAsiaEnvoiRead(order);
+  var dr=_laboAsiaDraft[shop]||{};
+  var inpS='width:64px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;padding:2px 4px;font-size:14px;font-weight:700;text-align:center;font-family:DM Mono,monospace;';
   var rows='';
   LABO_ASIA_ENVOI.forEach(function(g){
     g.items.forEach(function(it){
       var key=it[0], name=it[1], e=d[key];
       if(!e||!(e.q>0)) return;
-      var qtyInp='<input type="number" min="0" value="'+e.q+'" onchange="laboAsiaEnvoiQty(\''+shop+'\',\''+key+'\',this.value)" style="width:64px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;padding:2px 4px;font-size:14px;font-weight:700;text-align:center;font-family:DM Mono,monospace;">';
-      var trash=laboTrashBtn('laboAsiaEnvoiRemove(\''+shop+'\',\''+key+'\',\''+laboJsEsc(name)+'\')');
-      if(LABO_ASIA_ENVOI_POIDS[key]){
-        var cur=e.d||0;
-        var bBase='padding:2px 5px;font-size:9px;border:1px solid;border-radius:4px;cursor:pointer;white-space:nowrap;';
-        var bS=function(g2){var a=cur===g2;return bBase+'background:'+(a?'#1a5fa8':'var(--surface)')+';color:'+(a?'#fff':'var(--text)')+';border-color:'+(a?'#1a5fa8':'var(--border)')+';';};
-        rows+='<div class="plat-row-wrap" style="padding:4px 8px;border-bottom:1px solid var(--border);min-height:36px;">'
-          +qtyInp
-          +'<div class="plat-row-body">'
-          +'<div style="font-size:12px;font-weight:500;flex:1;min-width:0;">'+name+'</div>'
-          +'<div class="plat-row-ctrl">'
-          +'<button onclick="laboAsiaEnvoiDeduct(\''+shop+'\',\''+key+'\',700)" style="'+bS(700)+'">Pt plat</button>'
-          +'<button onclick="laboAsiaEnvoiDeduct(\''+shop+'\',\''+key+'\',800)" style="'+bS(800)+'">Gd plat</button>'
-          +'<input type="number" min="0" step="0.1" placeholder="kg" value="'+(e.kg||'')+'" onchange="laboAsiaEnvoiPoids(\''+shop+'\',\''+key+'\',this.value)" style="width:54px;height:28px;border:1px solid var(--border);border-radius:6px;font-size:12px;text-align:center;background:var(--bg);color:var(--text);">'
-          +'<span style="font-size:10px;color:var(--muted);">kg</span>'
-          +trash
-          +'</div></div></div>';
-      }else{
-        rows+='<div style="display:flex;align-items:center;padding:4px 8px;gap:6px;border-bottom:1px solid var(--border);min-height:36px;">'
-          +qtyInp
-          +'<div style="font-size:12px;font-weight:500;flex:1;min-width:0;">'+name+'</div>'
-          +trash
-          +'</div>';
-      }
+      rows+='<div style="display:flex;align-items:center;padding:4px 8px;gap:6px;border-bottom:1px solid var(--border);min-height:36px;">'
+        +'<input type="number" min="0" value="'+e.q+'" onchange="laboAsiaEnvoiQty(\''+shop+'\',\''+key+'\',this.value)" style="'+inpS+'">'
+        +'<div style="font-size:12px;font-weight:500;flex:1;min-width:0;">'+name+'</div>'
+        +laboTrashBtn('laboAsiaEnvoiRemove(\''+shop+'\',\''+key+'\',\''+laboJsEsc(name)+'\')')
+        +'</div>';
     });
+  });
+  (d.plats||[]).forEach(function(p,i){
+    var cur=p.d||0;
+    var bBase='padding:2px 5px;font-size:9px;border:1px solid;border-radius:4px;cursor:pointer;white-space:nowrap;';
+    var bS=function(g2){var a=cur===g2;return bBase+'background:'+(a?'#1a5fa8':'var(--surface)')+';color:'+(a?'#fff':'var(--text)')+';border-color:'+(a?'#1a5fa8':'var(--border)')+';';};
+    rows+='<div class="plat-row-wrap" style="padding:4px 8px;border-bottom:1px solid var(--border);min-height:36px;background:#fef9f0;">'
+      +'<input type="number" min="0" value="'+(p.q||0)+'" onchange="laboAsiaEnvoiPlatQty(\''+shop+'\','+i+',this.value)" style="'+inpS+'">'
+      +'<div class="plat-row-body">'
+      +'<div style="font-size:12px;font-weight:500;flex:1;min-width:0;">'+esc(p.n||'')+'</div>'
+      +'<div class="plat-row-ctrl">'
+      +'<button onclick="laboAsiaEnvoiPlatDeduct(\''+shop+'\','+i+',700)" style="'+bS(700)+'">Pt plat</button>'
+      +'<button onclick="laboAsiaEnvoiPlatDeduct(\''+shop+'\','+i+',800)" style="'+bS(800)+'">Gd plat</button>'
+      +'<input type="number" min="0" step="0.1" placeholder="kg" value="'+(p.kg||'')+'" onchange="laboAsiaEnvoiPlatPoids(\''+shop+'\','+i+',this.value)" style="width:54px;height:28px;border:1px solid var(--border);border-radius:6px;font-size:12px;text-align:center;background:var(--bg);color:var(--text);">'
+      +'<span style="font-size:10px;color:var(--muted);">kg</span>'
+      +laboTrashBtn('laboAsiaEnvoiPlatRemove(\''+shop+'\','+i+',\''+laboJsEsc(p.n||'')+'\')')
+      +'</div></div></div>';
   });
   if(!rows) rows='<div style="padding:10px 12px;font-size:12px;color:var(--hint);">Aucun article envoyé</div>';
   var opts='<option value="">Article...</option>'+LABO_ASIA_ENVOI.map(function(g){
-    return '<optgroup label="'+g.g+'">'+g.items.map(function(it){return '<option value="'+it[0]+'">'+it[1]+'</option>';}).join('')+'</optgroup>';
+    return '<optgroup label="'+g.g+'">'+g.items.map(function(it){return '<option value="'+it[0]+'"'+(dr.key===it[0]?' selected':'')+'>'+it[1]+'</option>';}).join('')+'</optgroup>';
   }).join('');
   var color='#c8860a';
   return '<div style="border-top:3px solid var(--border);">'
     +'<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:'+color+';padding:4px 8px;background:#fef9f0;border-bottom:1px solid var(--border);">🚚 Envoi Asia (après-midi) <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--hint);">· informatif</span></div>'
     +rows
-    +'<div style="display:flex;align-items:center;padding:6px 8px;gap:6px;">'
-    +'<input id="asia-qty-'+shop+'" type="number" min="0" placeholder="Qté" style="width:64px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;padding:2px 4px;font-size:13px;text-align:center;">'
-    +'<select id="asia-sel-'+shop+'" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:12px;background:var(--surface);color:var(--text);">'+opts+'</select>'
+    +'<div style="display:flex;align-items:center;padding:6px 8px;gap:6px;border-bottom:1px solid var(--border);">'
+    +'<input id="asia-qty-'+shop+'" type="number" min="0" placeholder="Qté" value="'+esc(dr.qty||'')+'" oninput="laboAsiaDraftSet(\''+shop+'\',\'qty\',this.value)" style="width:64px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;padding:2px 4px;font-size:13px;text-align:center;">'
+    +'<select id="asia-sel-'+shop+'" onchange="laboAsiaDraftSet(\''+shop+'\',\'key\',this.value)" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:12px;background:var(--surface);color:var(--text);">'+opts+'</select>'
     +'<button onclick="laboAsiaEnvoiAdd(\''+shop+'\')" style="padding:4px 10px;border-radius:5px;border:none;background:'+color+';color:#fff;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0;">+</button>'
+    +'</div>'
+    +'<div style="display:flex;align-items:center;padding:6px 8px;gap:6px;">'
+    +'<input id="asia-pqty-'+shop+'" type="number" min="0" placeholder="Qté" value="'+esc(dr.pqty||'')+'" oninput="laboAsiaDraftSet(\''+shop+'\',\'pqty\',this.value)" style="width:64px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;padding:2px 4px;font-size:13px;text-align:center;">'
+    +'<input id="asia-pname-'+shop+'" type="text" placeholder="Plat au poids : nom du plat..." value="'+esc(dr.pname||'')+'" oninput="laboAsiaDraftSet(\''+shop+'\',\'pname\',this.value)" onkeydown="if(event.key===\'Enter\')laboAsiaEnvoiAddPlat(\''+shop+'\')" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:12px;">'
+    +'<button onclick="laboAsiaEnvoiAddPlat(\''+shop+'\')" style="padding:4px 10px;border-radius:5px;border:none;background:'+color+';color:#fff;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0;">+</button>'
     +'</div></div>';
 }
 
@@ -4108,7 +4155,7 @@ function laboRender(){
   if(!el)return;
   // Ne pas re-render si un input est en cours de saisie dans le labo
   var activeEl=document.activeElement;
-  if(activeEl&&activeEl.closest&&activeEl.closest('#labo-content')&&(activeEl.tagName==='INPUT'||activeEl.tagName==='TEXTAREA'))return;
+  if(activeEl&&activeEl.closest&&activeEl.closest('#labo-content')&&(activeEl.tagName==='INPUT'||activeEl.tagName==='TEXTAREA'||activeEl.tagName==='SELECT'))return;
   // Attendre les jours off si pas encore chargés
   if(!_laboJoursOffLoaded){
     _laboJoursOffReady.then(function(){_laboRenderCore(el);});
