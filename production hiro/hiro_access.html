@@ -2419,6 +2419,32 @@ function laboShowSaveToast(shop){
   t._hideTimer=setTimeout(function(){t.style.opacity='0';},2000);
 }
 
+// ── Facturation : marque une commande magasin comme facturée / non facturée ──
+// Écrit uniquement 'facture' + 'factureAt' (updateMask) — aucun autre champ n'est touché.
+async function laboToggleFacture(shop){
+  var order=laboOrders[shop];
+  if(!order||shop==='asia') return;
+  var newVal=!order.facture;
+  if(!newVal&&!confirm('Retirer le statut "Facturée" de cette commande ?')) return;
+  var prevVal=order.facture, prevAt=order.factureAt;
+  order.facture=newVal;
+  order.factureAt=newVal?Date.now():0;
+  laboRender();
+  var fields={facture:{booleanValue:newVal},factureAt:{integerValue:order.factureAt}};
+  var dStr=laboDs(laboDate);
+  var url=_ORDERS_API+'/order_'+dStr+'_'+shop+'?key='+_KEY+'&updateMask.fieldPaths=facture&updateMask.fieldPaths=factureAt';
+  if(!navigator.onLine){queueOfflineAction(url,fields);return;}
+  try{
+    var res=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:fields})});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    writeLog('facturation',shop,newVal?'Commande marquée facturée':'Statut facturée retiré');
+  }catch(e){
+    order.facture=prevVal; order.factureAt=prevAt;
+    laboRender();
+    alert('Erreur : le statut de facturation n\'a pas été enregistré.');
+  }
+}
+
 async function laboPatchQty(shop,key,val){
   var v=Math.max(0,parseInt(val)||0);
   var order=laboOrders[shop];
@@ -2818,7 +2844,7 @@ function _cmdHistoRenderDay(){
     var bg=isVal?'#0d7a52':hasOrder?_.shopColors[shop]:'var(--surface)';
     var tc=hasOrder?'#fff':'var(--muted)';
     statusHtml+='<span style="font-size:11px;font-weight:700;padding:4px 11px;border-radius:20px;background:'+bg+';color:'+tc+';border:1px solid '+(hasOrder?bg:'var(--border)')+';">'
-      +_.shopLabels[shop]+(isVal?' ✓':hasOrder?' ·':'')+'</span>';
+      +_.shopLabels[shop]+(isVal?' ✓':hasOrder?' ·':'')+(hasOrder&&o.facture?' 💶':'')+'</span>';
   });
   statusHtml+='</div>';
 
@@ -2868,6 +2894,9 @@ function _cmdHistoRenderDay(){
       +(isVal
         ?'<span style="font-size:10px;color:#0d7a52;font-weight:600;background:#e4f5ee;padding:2px 7px;border-radius:10px;">✓ validé</span>'
         :'<span style="font-size:10px;color:var(--muted);background:var(--surface);border:1px solid var(--border);padding:2px 7px;border-radius:10px;">en attente</span>')
+      +(o.facture
+        ?'<span style="font-size:10px;color:#0d7a52;font-weight:600;background:#e4f5ee;padding:2px 7px;border-radius:10px;">💶 facturée</span>'
+        :'<span style="font-size:10px;color:#b07000;font-weight:600;background:#fff6e0;padding:2px 7px;border-radius:10px;">à facturer</span>')
       +timeHtml
       +'</div>'
       +'<div style="padding:10px 12px;display:flex;flex-wrap:wrap;gap:5px;">'+chipsHtml+'</div>'
@@ -3687,6 +3716,10 @@ function laboRenderFiche(shop,order){
     ?'<div style="text-align:right;"><div style="font-size:11px;color:var(--muted);">'+(order.ts?'Recu '+fmtT(order.ts)+' · ':'')+'Valide '+fmtT(order.validatedAt)+'</div><span class="valid-status-validated">Validee</span></div>'
     :'<div style="text-align:right;"><div style="font-size:11px;color:var(--muted);">Recu a '+fmtT(order.ts)+'</div><span class="valid-status-pending">A valider</span></div>';
 
+  var factureBtn=order.facture
+    ?'<button onclick="laboToggleFacture(\''+shop+'\')" style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:10px;border:1px solid #0d7a52;background:#e4f5ee;color:#0d7a52;cursor:pointer;">💶 Facturée'+(order.factureAt?' le '+new Date(order.factureAt).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' à '+fmtT(order.factureAt):'')+'</button>'
+    :'<button onclick="laboToggleFacture(\''+shop+'\')" style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer;">☐ Marquer facturée</button>';
+
   var sunColHeader=showSun?'<div style="display:flex;padding:2px 8px 4px;gap:8px;"><div style="width:64px;text-align:center;font-size:9px;font-weight:700;color:var(--hint);">SAM</div><div style="width:64px;text-align:center;font-size:9px;font-weight:700;color:var(--hint);">DIM</div></div>':'';
   var topSection=shop==='ville'
     ?'<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:3px solid var(--border);">'
@@ -3723,7 +3756,8 @@ function laboRenderFiche(shop,order){
 
   return '<div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:12px;overflow:hidden;">'
     +'<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:2px solid var(--border);">'
-    +'<div style="font-size:16px;font-weight:700;color:'+color+'">'+label+laboEvBadge(shop,dStr)+'</div>'+statusBadge+'</div>'
+    +'<div style="font-size:16px;font-weight:700;color:'+color+'">'+label+laboEvBadge(shop,dStr)+'</div>'
+    +'<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">'+statusBadge+factureBtn+'</div></div>'
     +topSection+bottomSection+validateBtn+'</div>';
 }
 
@@ -3960,6 +3994,7 @@ function _laboRenderCore(el){
         +'<div style="width:10px;height:10px;border-radius:50%;background:'+LABO_COLORS[s]+';flex-shrink:0;"></div>'
         +'<div><div style="font-size:13px;font-weight:600;">'+LABO_LABELS[s]+'</div>'
         +'<div style="font-size:11px;color:var(--muted);">'+statusLabel+'</div>'
+        +((s!=='asia'&&ok&&!isOff&&!isRizPoisson&&!isRizPoissonRoll)?(o.facture?'<div style="font-size:11px;font-weight:600;color:#0d7a52;">💶 Facturée</div>':'<div style="font-size:11px;color:#b07000;">À facturer</div>'):'')
         +(laboEvText(s,dStr)?'<div style="font-size:11px;font-weight:600;color:#b07000;">📅 '+esc(laboEvText(s,dStr))+'</div>':'')+'</div>'
         +'<div style="margin-left:auto;font-size:18px;">'+statusIcon+'</div></div>';
     });
