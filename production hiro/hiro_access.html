@@ -2445,6 +2445,145 @@ async function laboToggleFacture(shop){
   }
 }
 
+// ── Envoi Asia (après-midi) : bloc informatif séparé en bas de chaque fiche magasin ──
+// Stocké dans le champ additif 'asiaEnvoi' (JSON) + 'asiaEnvoiAt' du document order_<date>_<shop>.
+// Format : {cle:{q:qté, kg:poids, d:grammes déduits}}. N'impacte AUCUN calcul de production (pas de vlibre).
+var LABO_ASIA_ENVOI=[
+  {g:'Sushi & barquettes',items:[['barquette_asia','Barquette Asia'],['duo_saumon','Duo saumon'],['sushi_deluxe','Sushi deluxe'],['aburi_saumon','Aburi saumon'],['dragon_maki','Dragon maki'],['nigiri_saumon','Nigiri saumon'],['nigiri_thon','Nigiri thon'],['nigiri_duo','Nigiri duo'],['thon_lover','Thon lover'],['saumon_lover','Saumon lover'],['roll_makis','Roll makis'],['roll_makis_deluxe','Roll makis deluxe']]},
+  {g:'Poke & salades',items:[['poke_bowl_thon','Poke bowl thon'],['salade_poulpe','Salade de poulpe'],['salade_singapour','Salade Singapour'],['salade_thai','Salade thaï'],['salade_thon_marine','Salade thon mariné'],['salade_bun_bo','Salade bun bo'],['rouleau_printemps','Rouleau de printemps']]},
+  {g:'Plats chauds',items:[['gyoza','Gyoza'],['siu_mai','Siu mai']]},
+  {g:'Desserts',items:[['cheesecake_framboise','Cheesecake framboise'],['cheesecake_mangue','Cheesecake mangue'],['tiramisu','Tiramisu'],['ananas','Ananas']]},
+  {g:'Tapas',items:[['nem','Nem'],['samossa','Samossa'],['tapas','Tapas'],['hasbrown','Hasbrown']]},
+  {g:'Au poids & divers',items:[['plat_poids','Plat au poids'],['saucisse','Saucisse'],['brochette','Brochette']]}
+];
+var LABO_ASIA_ENVOI_POIDS={plat_poids:1};
+
+function laboAsiaEnvoiRead(order){
+  var d={};
+  try{if(order&&order.asiaEnvoi)d=JSON.parse(order.asiaEnvoi)||{};}catch(e){}
+  return d;
+}
+
+async function laboAsiaEnvoiSave(shop,data){
+  if(shop==='asia') return;
+  var order=laboOrders[shop];
+  if(!order){laboOrders[shop]={shop:shop,date:laboDs(laboDate)};order=laboOrders[shop];}
+  var prev=order.asiaEnvoi, prevAt=order.asiaEnvoiAt;
+  order.asiaEnvoi=JSON.stringify(data);
+  order.asiaEnvoiAt=Date.now();
+  laboRender();
+  var fields={asiaEnvoi:{stringValue:order.asiaEnvoi},asiaEnvoiAt:{integerValue:order.asiaEnvoiAt}};
+  var dStr=laboDs(laboDate);
+  var url=_ORDERS_API+'/order_'+dStr+'_'+shop+'?key='+_KEY+'&updateMask.fieldPaths=asiaEnvoi&updateMask.fieldPaths=asiaEnvoiAt';
+  if(!navigator.onLine){queueOfflineAction(url,fields);return;}
+  try{
+    var res=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:fields})});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    laboShowSaveToast(shop);
+    writeLog('asia_envoi',shop,'Envoi Asia mis à jour');
+  }catch(e){
+    order.asiaEnvoi=prev; order.asiaEnvoiAt=prevAt;
+    laboRender();
+    alert('Erreur : l\'envoi Asia n\'a pas été enregistré.');
+  }
+}
+
+function laboAsiaEnvoiAdd(shop){
+  var sel=document.getElementById('asia-sel-'+shop), q=document.getElementById('asia-qty-'+shop);
+  if(!sel||!q) return;
+  var key=sel.value, qty=parseInt(q.value)||0;
+  if(!key||qty<=0) return;
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  var e=d[key]||{q:0};
+  e.q=(e.q||0)+qty;
+  d[key]=e;
+  laboAsiaEnvoiSave(shop,d);
+}
+
+function laboAsiaEnvoiQty(shop,key,val){
+  var v=Math.max(0,parseInt(val)||0);
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  if(v===0){delete d[key];}
+  else{d[key]=d[key]||{};d[key].q=v;}
+  laboAsiaEnvoiSave(shop,d);
+}
+
+function laboAsiaEnvoiRemove(shop,key,name){
+  if(!confirm('Retirer "'+name+'" de l\'envoi Asia ?')) return;
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  delete d[key];
+  laboAsiaEnvoiSave(shop,d);
+}
+
+function laboAsiaEnvoiPoids(shop,key,val){
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  if(!d[key]) return;
+  d[key].kg=parseFloat(val)||0;
+  laboAsiaEnvoiSave(shop,d);
+}
+
+// Même logique que laboTogglePlatDeduction, mais sans toucher vlibre / platDeduct (aucun impact production)
+function laboAsiaEnvoiDeduct(shop,key,grams){
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  var e=d[key];
+  if(!e) return;
+  var kg=e.kg||0, cur=e.d||0;
+  if(cur) kg=Math.round((kg+cur/1000)*10)/10;
+  if(cur===grams){e.d=0;}
+  else{kg=Math.round((kg-grams/1000)*10)/10;e.d=grams;}
+  e.kg=kg;
+  laboAsiaEnvoiSave(shop,d);
+}
+
+function laboAsiaEnvoiBlock(shop,order){
+  if(shop==='asia') return '';
+  var d=laboAsiaEnvoiRead(order);
+  var rows='';
+  LABO_ASIA_ENVOI.forEach(function(g){
+    g.items.forEach(function(it){
+      var key=it[0], name=it[1], e=d[key];
+      if(!e||!(e.q>0)) return;
+      var qtyInp='<input type="number" min="0" value="'+e.q+'" onchange="laboAsiaEnvoiQty(\''+shop+'\',\''+key+'\',this.value)" style="width:64px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;padding:2px 4px;font-size:14px;font-weight:700;text-align:center;font-family:DM Mono,monospace;">';
+      var trash=laboTrashBtn('laboAsiaEnvoiRemove(\''+shop+'\',\''+key+'\',\''+laboJsEsc(name)+'\')');
+      if(LABO_ASIA_ENVOI_POIDS[key]){
+        var cur=e.d||0;
+        var bBase='padding:2px 5px;font-size:9px;border:1px solid;border-radius:4px;cursor:pointer;white-space:nowrap;';
+        var bS=function(g2){var a=cur===g2;return bBase+'background:'+(a?'#1a5fa8':'var(--surface)')+';color:'+(a?'#fff':'var(--text)')+';border-color:'+(a?'#1a5fa8':'var(--border)')+';';};
+        rows+='<div class="plat-row-wrap" style="padding:4px 8px;border-bottom:1px solid var(--border);min-height:36px;">'
+          +qtyInp
+          +'<div class="plat-row-body">'
+          +'<div style="font-size:12px;font-weight:500;flex:1;min-width:0;">'+name+'</div>'
+          +'<div class="plat-row-ctrl">'
+          +'<button onclick="laboAsiaEnvoiDeduct(\''+shop+'\',\''+key+'\',700)" style="'+bS(700)+'">Pt plat</button>'
+          +'<button onclick="laboAsiaEnvoiDeduct(\''+shop+'\',\''+key+'\',800)" style="'+bS(800)+'">Gd plat</button>'
+          +'<input type="number" min="0" step="0.1" placeholder="kg" value="'+(e.kg||'')+'" onchange="laboAsiaEnvoiPoids(\''+shop+'\',\''+key+'\',this.value)" style="width:54px;height:28px;border:1px solid var(--border);border-radius:6px;font-size:12px;text-align:center;background:var(--bg);color:var(--text);">'
+          +'<span style="font-size:10px;color:var(--muted);">kg</span>'
+          +trash
+          +'</div></div></div>';
+      }else{
+        rows+='<div style="display:flex;align-items:center;padding:4px 8px;gap:6px;border-bottom:1px solid var(--border);min-height:36px;">'
+          +qtyInp
+          +'<div style="font-size:12px;font-weight:500;flex:1;min-width:0;">'+name+'</div>'
+          +trash
+          +'</div>';
+      }
+    });
+  });
+  if(!rows) rows='<div style="padding:10px 12px;font-size:12px;color:var(--hint);">Aucun article envoyé</div>';
+  var opts='<option value="">Article...</option>'+LABO_ASIA_ENVOI.map(function(g){
+    return '<optgroup label="'+g.g+'">'+g.items.map(function(it){return '<option value="'+it[0]+'">'+it[1]+'</option>';}).join('')+'</optgroup>';
+  }).join('');
+  var color='#c8860a';
+  return '<div style="border-top:3px solid var(--border);">'
+    +'<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:'+color+';padding:4px 8px;background:#fef9f0;border-bottom:1px solid var(--border);">🚚 Envoi Asia (après-midi) <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--hint);">· informatif</span></div>'
+    +rows
+    +'<div style="display:flex;align-items:center;padding:6px 8px;gap:6px;">'
+    +'<input id="asia-qty-'+shop+'" type="number" min="0" placeholder="Qté" style="width:64px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;padding:2px 4px;font-size:13px;text-align:center;">'
+    +'<select id="asia-sel-'+shop+'" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:12px;background:var(--surface);color:var(--text);">'+opts+'</select>'
+    +'<button onclick="laboAsiaEnvoiAdd(\''+shop+'\')" style="padding:4px 10px;border-radius:5px;border:none;background:'+color+';color:#fff;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0;">+</button>'
+    +'</div></div>';
+}
+
 async function laboPatchQty(shop,key,val){
   var v=Math.max(0,parseInt(val)||0);
   var order=laboOrders[shop];
@@ -3454,7 +3593,7 @@ function laboRenderFiche(shop,order){
       +'<input id="addqty-'+shop+'" type="number" min="0" placeholder="Qté" style="width:64px;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:14px;font-weight:700;text-align:center;">'
       +'<input id="addname-'+shop+'" type="text" placeholder="Article..." style="flex:1;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:13px;" onkeydown="if(event.key===\'Enter\')laboAddArticle(\''+shop+'\')">'  
       +'<button onclick="laboAddArticle(\''+shop+'\')" style="padding:8px 14px;border-radius:8px;border:none;background:'+color+';color:#fff;font-size:13px;font-weight:600;cursor:pointer;">+</button>'
-      +'</div></div>';
+      +'</div>'+laboAsiaEnvoiBlock(shop,order)+'</div>';
   }
 
   var isValidated=order.status==='validated' && !_laboEditing.has(shop);
@@ -3758,7 +3897,7 @@ function laboRenderFiche(shop,order){
     +'<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:2px solid var(--border);">'
     +'<div style="font-size:16px;font-weight:700;color:'+color+'">'+label+laboEvBadge(shop,dStr)+'</div>'
     +'<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">'+statusBadge+factureBtn+'</div></div>'
-    +topSection+bottomSection+validateBtn+'</div>';
+    +topSection+bottomSection+laboAsiaEnvoiBlock(shop,order)+validateBtn+'</div>';
 }
 
 function laboPrint(){
