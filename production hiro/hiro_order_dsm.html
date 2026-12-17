@@ -873,8 +873,35 @@ async function loadRecap(){
       +'<div class="recap-bottom-col"><div class="recap-col-title">Dessert</div>'+dessertRows+'</div>'
       +'<div class="recap-bottom-col"><div class="recap-col-title">Tapas</div>'+tapasRows+'</div>'
       +'<div class="recap-bottom-col"><div class="recap-col-title">CHR</div>'+chrRows+'</div>'
-      +'</div></div>';
+      +'</div></div>'
+      +_asiaEnvoiHtml(d);
   }catch(e){el.innerHTML='<div class="histo-loading">Erreur de chargement</div>';}
+}
+
+// Envoi Asia (après-midi) : encart en lecture seule, saisi côté labo (champs asiaEnvoi / asiaEnvoiAt)
+var _ASIA_ENVOI_NOMS={duo_saumon:'Duo saumon',sushi_deluxe:'Sushi deluxe',aburi_saumon:'Aburi saumon',dragon_maki:'Dragon maki',nigiri_saumon:'Nigiri saumon',nigiri_thon:'Nigiri thon',nigiri_duo:'Nigiri duo',thon_lover:'Thon lover',saumon_lover:'Saumon lover',roll_makis:'Roll makis',roll_makis_deluxe:'Roll makis deluxe',poke_bowl_thon:'Poke bowl thon',salade_poulpe:'Salade de poulpe',salade_singapour:'Salade Singapour',salade_thai:'Salade thaï',salade_thon_marine:'Salade thon mariné',salade_bun_bo:'Salade bun bo',rouleau_printemps:'Rouleau de printemps',gyoza:'Gyoza',siu_mai:'Siu mai',cheesecake_framboise:'Cheesecake framboise',cheesecake_mangue:'Cheesecake mangue',tiramisu:'Tiramisu',ananas:'Ananas',nem:'Nem',samossa:'Samossa',tapas:'Tapas',hasbrown:'Hasbrown',saucisse:'Saucisse',brochette:'Brochette'};
+function _asiaEnvoiHtml(d){
+  try{
+    if(!d||!d.asiaEnvoi)return '';
+    var a=JSON.parse(d.asiaEnvoi)||{};
+    var rows='';
+    Object.keys(a).forEach(function(k){
+      if(k==='plats'||k==='plat_poids')return;
+      var q=a[k]&&a[k].q;
+      if(!q||q<=0)return;
+      rows+='<div class="recap-row"><div class="recap-qty">'+q+'</div><div class="recap-name">'+esc(_ASIA_ENVOI_NOMS[k]||k)+'</div></div>';
+    });
+    var plats=(a.plats||[]).slice();
+    if(a.plat_poids)plats.push({n:'Plat au poids',q:a.plat_poids.q||1,kg:a.plat_poids.kg||0});
+    plats.forEach(function(p){
+      if(!p||!p.n||!(p.q>0))return;
+      rows+='<div class="recap-row"><div class="recap-qty">'+p.q+'</div><div class="recap-name">'+esc(p.n)+(p.kg>0?' ('+p.kg+' kg)':'')+'</div></div>';
+    });
+    if(!rows)return '';
+    var h='';
+    if(d.asiaEnvoiAt){var t=new Date(parseInt(d.asiaEnvoiAt));if(!isNaN(t.getTime()))h=' · mis à jour à '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');}
+    return '<div class="recap-fiche" style="margin-top:14px;"><div class="recap-col-title">Envoi Asia (après-midi)'+h+'</div>'+rows+'</div>';
+  }catch(e){return '';}
 }
 
 // HISTORIQUE
