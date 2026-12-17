@@ -572,7 +572,11 @@ function goHome(){
   <div id="page-labo" class="page">
       <div style="display:flex;align-items:center;gap:12px;padding:4px 0 12px;">
         <button onclick="laboChangeDate(-1)" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:none;cursor:pointer;font-size:16px;color:var(--text);">←</button>
-        <div id="labo-date-label" style="flex:1;text-align:center;font-size:14px;font-weight:600;text-transform:capitalize;"></div>
+        <div style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;gap:6px;">
+          <div id="labo-date-label" style="text-align:center;font-size:14px;font-weight:600;text-transform:capitalize;"></div>
+          <span style="font-size:13px;pointer-events:none;">📅</span>
+          <input type="date" id="labo-date-picker" onchange="laboGoToDate(this.value)" aria-label="Choisir une date" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;">
+        </div>
         <button onclick="laboChangeDate(1)" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:none;cursor:pointer;font-size:16px;color:var(--text);">→</button>
         <button onclick="laboPrintSalade()" style="padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:#0d7a52;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🥗 Salade</button>
         <button onclick="laboPrint()" style="padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--text);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🖨 Tout</button>
@@ -1898,10 +1902,26 @@ function laboFmt(d){return d.toLocaleDateString('fr-FR',{weekday:'long',day:'num
 function laboFmtTime(ts){return new Date(parseInt(ts)).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
 
 document.getElementById('labo-date-label').textContent=laboFmt(laboDate);
+function laboSyncDatePicker(){var dp=document.getElementById('labo-date-picker');if(dp)dp.value=laboDs(laboDate);}
+laboSyncDatePicker();
 
 function laboChangeDate(d){
   laboDate.setDate(laboDate.getDate()+d);
   document.getElementById('labo-date-label').textContent=laboFmt(laboDate);
+  laboSyncDatePicker();
+  laboOrders={};laboFishData={};
+  Promise.all([laboFetch(), laboFetchFish()]).then(function(){laboRender();});
+}
+
+// Saut direct à une date choisie dans le calendrier (même mécanique que les flèches)
+function laboGoToDate(dateStr){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dateStr||''))return;
+  var p=dateStr.split('-');
+  var nd=new Date(parseInt(p[0]),parseInt(p[1])-1,parseInt(p[2]));
+  if(isNaN(nd.getTime()))return;
+  laboDate=nd;
+  document.getElementById('labo-date-label').textContent=laboFmt(laboDate);
+  laboSyncDatePicker();
   laboOrders={};laboFishData={};
   Promise.all([laboFetch(), laboFetchFish()]).then(function(){laboRender();});
 }
