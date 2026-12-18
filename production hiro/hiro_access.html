@@ -2269,7 +2269,7 @@ function laboMatchCatalogKey(name,catalog){
 }
 
 // Ajout d'une ligne : article du catalogue -> sa clé (garde sa place), sinon ligne libre (dessert -> libre.tarte, salade -> libre.salade)
-async function laboAddLibreLine(shop,groupKey,idPrefix,label,catalog){
+async function laboAddCatalogLine(shop,groupKey,idPrefix,label,catalog){
   var nameInp=document.getElementById(idPrefix+'name-'+shop);
   var qtyInp=document.getElementById(idPrefix+'qty-'+shop);
   if(!nameInp||!qtyInp)return;
@@ -2329,8 +2329,8 @@ async function laboAddLibreLine(shop,groupKey,idPrefix,label,catalog){
     if(el)el.innerHTML=laboRenderFiche(shop,order);
   }catch(e){}
 }
-function laboAddDessert(shop){return laboAddLibreLine(shop,'tarte','dessert','dessert',LABO_DESSERT);}
-function laboAddSalade(shop){return laboAddLibreLine(shop,'salade','salade','salade',LABO_SALADE);}
+function laboAddDessert(shop){return laboAddCatalogLine(shop,'tarte','dessert','dessert',LABO_DESSERT);}
+function laboAddSalade(shop){return laboAddCatalogLine(shop,'salade','salade','salade',LABO_SALADE);}
 
 function laboAddLibreRow(shop,idPrefix,fn,placeholder,color){
   return '<div style="display:flex;align-items:center;padding:6px 8px;gap:6px;border-bottom:1px solid var(--border);min-width:0;box-sizing:border-box;">'
