@@ -2524,6 +2524,7 @@ async function laboAsiaEnvoiSave(shop,data){
 }
 
 function laboAsiaEnvoiAdd(shop){
+  if((_laboAsiaDraft[shop]||{}).key==='__autre__') return laboAsiaEnvoiAddLibre(shop);
   var sel=document.getElementById('asia-sel-'+shop), q=document.getElementById('asia-qty-'+shop);
   if(!sel||!q) return;
   var key=sel.value, qty=parseInt(q.value)||0;
@@ -2548,6 +2549,50 @@ function laboAsiaEnvoiRemove(shop,key,name){
   if(!confirm('Retirer "'+name+'" de l\'envoi Asia ?')) return;
   var d=laboAsiaEnvoiRead(laboOrders[shop]);
   delete d[key];
+  laboAsiaEnvoiSave(shop,d);
+}
+
+// ── Autres articles (hors liste) : nom libre + quantité, stockés dans asiaEnvoi.libres[] ──
+// Choix « Autre article… » dans la liste : la liste est remplacée par un champ texte (brouillon key='__autre__').
+function laboAsiaEnvoiSelChange(shop,val){
+  laboAsiaDraftSet(shop,'key',val);
+  if(val==='__autre__'){
+    if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+    laboRender();
+    setTimeout(function(){var i=document.getElementById('asia-lname-'+shop);if(i)i.focus();},50);
+  }
+}
+function laboAsiaEnvoiLibreBack(shop){
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  laboAsiaDraftClear(shop,['key','lname']);
+  laboRender();
+}
+function laboAsiaEnvoiAddLibre(shop){
+  var n=document.getElementById('asia-lname-'+shop), q=document.getElementById('asia-qty-'+shop);
+  if(!n||!q) return;
+  var name=(n.value||'').trim().slice(0,60);
+  var qty=parseInt(q.value)||0;
+  if(!name||qty<=0) return;
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  if(!Array.isArray(d.libres))d.libres=[];
+  var found=false;
+  d.libres.forEach(function(i){if(i.n&&i.n.toLowerCase()===name.toLowerCase()){i.q=(i.q||0)+qty;found=true;}});
+  if(!found)d.libres.push({n:name,q:qty});
+  laboAsiaDraftClear(shop,['key','qty','lname']);
+  laboAsiaEnvoiSave(shop,d);
+}
+function laboAsiaEnvoiLibreQty(shop,i,val){
+  var v=Math.max(0,parseInt(val)||0);
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  if(!d.libres||!d.libres[i]) return;
+  if(v===0) d.libres.splice(i,1); else d.libres[i].q=v;
+  laboAsiaEnvoiSave(shop,d);
+}
+function laboAsiaEnvoiLibreRemove(shop,i){
+  var d=laboAsiaEnvoiRead(laboOrders[shop]);
+  if(!d.libres||!d.libres[i]) return;
+  if(!confirm('Retirer "'+d.libres[i].n+'" de l\'envoi Asia ?')) return;
+  d.libres.splice(i,1);
   laboAsiaEnvoiSave(shop,d);
 }
 
@@ -2618,6 +2663,13 @@ function laboAsiaEnvoiBlock(shop,order){
         +'</div>';
     });
   });
+  (Array.isArray(d.libres)?d.libres:[]).forEach(function(l,i){
+    rows+='<div style="display:flex;align-items:center;padding:4px 8px;gap:6px;border-bottom:1px solid var(--border);min-height:36px;">'
+      +'<input type="number" min="0" value="'+(l.q||0)+'" onchange="laboAsiaEnvoiLibreQty(\''+shop+'\','+i+',this.value)" style="'+inpS+'">'
+      +'<div style="font-size:12px;font-weight:500;flex:1;min-width:0;">'+esc(l.n||'')+' <span style="font-size:9px;color:var(--hint);">(autre)</span></div>'
+      +laboTrashBtn('laboAsiaEnvoiLibreRemove(\''+shop+'\','+i+')')
+      +'</div>';
+  });
   (d.plats||[]).forEach(function(p,i){
     var cur=p.d||0;
     var bBase='padding:2px 5px;font-size:9px;border:1px solid;border-radius:4px;cursor:pointer;white-space:nowrap;';
@@ -2637,14 +2689,19 @@ function laboAsiaEnvoiBlock(shop,order){
   if(!rows) rows='<div style="padding:10px 12px;font-size:12px;color:var(--hint);">Aucun article envoyé</div>';
   var opts='<option value="">Article...</option>'+LABO_ASIA_ENVOI.map(function(g){
     return '<optgroup label="'+g.g+'">'+g.items.map(function(it){return '<option value="'+it[0]+'"'+(dr.key===it[0]?' selected':'')+'>'+it[1]+'</option>';}).join('')+'</optgroup>';
-  }).join('');
+  }).join('')+'<option value="__autre__">✏️ Autre article…</option>';
+  var autre=dr.key==='__autre__';
+  var selOrName=autre
+    ?'<input id="asia-lname-'+shop+'" type="text" maxlength="60" placeholder="Nom de l\'article…" value="'+esc(dr.lname||'')+'" oninput="laboAsiaDraftSet(\''+shop+'\',\'lname\',this.value)" onkeydown="if(event.key===\'Enter\')laboAsiaEnvoiAddLibre(\''+shop+'\')" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:12px;background:var(--surface);color:var(--text);">'
+      +'<button onclick="laboAsiaEnvoiLibreBack(\''+shop+'\')" title="Revenir à la liste" style="padding:4px 8px;border-radius:5px;border:1px solid var(--border);background:none;font-size:12px;cursor:pointer;flex-shrink:0;color:var(--text);">↩</button>'
+    :'<select id="asia-sel-'+shop+'" onchange="laboAsiaEnvoiSelChange(\''+shop+'\',this.value)" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:12px;background:var(--surface);color:var(--text);">'+opts+'</select>';
   var color='#c8860a';
   return '<div style="border-top:3px solid var(--border);">'
     +'<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:'+color+';padding:4px 8px;background:#fef9f0;border-bottom:1px solid var(--border);">🚚 Envoi Asia (après-midi) <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--hint);">· informatif</span></div>'
     +rows
     +'<div style="display:flex;align-items:center;padding:6px 8px;gap:6px;border-bottom:1px solid var(--border);">'
     +'<input id="asia-qty-'+shop+'" type="number" min="0" placeholder="Qté" value="'+esc(dr.qty||'')+'" oninput="laboAsiaDraftSet(\''+shop+'\',\'qty\',this.value)" style="width:64px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;padding:2px 4px;font-size:13px;text-align:center;">'
-    +'<select id="asia-sel-'+shop+'" onchange="laboAsiaDraftSet(\''+shop+'\',\'key\',this.value)" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:12px;background:var(--surface);color:var(--text);">'+opts+'</select>'
+    +selOrName
     +'<button onclick="laboAsiaEnvoiAdd(\''+shop+'\')" style="padding:4px 10px;border-radius:5px;border:none;background:'+color+';color:#fff;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0;">+</button>'
     +'</div>'
     +'<div style="display:flex;align-items:center;padding:6px 8px;gap:6px;">'

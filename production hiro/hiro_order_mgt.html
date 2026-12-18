@@ -897,6 +897,10 @@ function _asiaEnvoiHtml(d){
       if(!q||q<=0)return;
       rows+='<div class="recap-row"><div class="recap-qty">'+q+'</div><div class="recap-name">'+esc(_ASIA_ENVOI_NOMS[k]||k)+'</div></div>';
     });
+    (Array.isArray(a.libres)?a.libres:[]).forEach(function(l){
+      if(!l||!l.n||!(l.q>0))return;
+      rows+='<div class="recap-row"><div class="recap-qty">'+l.q+'</div><div class="recap-name">'+esc(l.n)+'</div></div>';
+    });
     var plats=(a.plats||[]).slice();
     if(a.plat_poids)plats.push({n:'Plat au poids',q:a.plat_poids.q||1,kg:a.plat_poids.kg||0});
     plats.forEach(function(p){
