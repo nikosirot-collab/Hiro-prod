@@ -1634,6 +1634,18 @@ function renderRizSemaine(monday){
   el.innerHTML=html;
 }
 
+// Historique des modifications riz / poisson (diagnostic) — collection "hiro-history", tâche de fond, erreurs ignorées.
+function _hlog(src,day,shop,field,oldV,newV,locked){
+  try{
+    if(oldV===newV) return;
+    var S=function(x){return {stringValue:(x===undefined||x===null)?'':String(x)};};
+    fetch(_API_PROD.replace('/hiro-production','/hiro-history')+'?key='+_KEY,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({fields:{ts:S(new Date().toISOString()),page:S('paita'),src:S(src),day:S(day),shop:S(shop),field:S(field),old:S(oldV),new:S(newV),locked:{booleanValue:!!locked}}})
+    }).catch(function(){});
+  }catch(e){}
+}
+
 function adjRiz(dStr,current,delta){
   if(isRollLocked(dStr))return;
   const newVal=Math.max(0,(current||0)+delta);
@@ -1708,6 +1720,7 @@ function showFishSyncModal(dStr,fd,docId){
   document.getElementById('fish-sync-modal').style.display='flex';
 }
 function cancelFishSync(){
+  if(window._fishSyncPending) _hlog('paita:modale-refusee',window._fishSyncPending.dStr,SHOP,'modale',undefined,'refusee',false);
   document.getElementById('fish-sync-modal').style.display='none';
   window._fishSyncPending=null;
 }
@@ -1719,6 +1732,7 @@ async function confirmFishSync(){
   const docId=p.docId;
   const fields={};
   ['t','s','a'].forEach(function(f){
+    _hlog('paita:modale-poisson',p.dStr,SHOP,'f_'+f,_rizData[p.dStr+'__f__paita__'+f],p.fd[f],false);
     const fsKey=(p.dStr+'__f__paita__'+f).replace(/__/g,'--');
     fields[fsKey]={integerValue:p.fd[f]};
   });
@@ -1779,6 +1793,7 @@ async function setRizSemaine(dStr,val){
   const docId='week_'+dsRiz(mondayOfDate(dStr));
   const key=dStr+'__'+SHOP;
   const fsKey=key.replace(/__/g,'--');
+  _hlog('paita:setRizSemaine',dStr,SHOP,'riz',_rizData[key],v,isFishLocked(dStr));
   _rizData[key]=v;
   // Mettre à jour l'input immédiatement
   const inp=document.getElementById('riz-inp-'+dStr);
