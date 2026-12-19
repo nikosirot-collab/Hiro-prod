@@ -2711,6 +2711,18 @@ function laboAsiaEnvoiBlock(shop,order){
     +'</div></div>';
 }
 
+// Historique des modifications riz / poisson (diagnostic) — collection "hiro-history", tâche de fond, erreurs ignorées.
+function _hlog(src,day,shop,field,oldV,newV,locked){
+  try{
+    if(oldV===newV) return;
+    var S=function(x){return {stringValue:(x===undefined||x===null)?'':String(x)};};
+    fetch(_API.replace('/hiro-production','/hiro-history')+'?key='+_KEY,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({fields:{ts:S(new Date().toISOString()),page:S('access'),src:S(src),day:S(day),shop:S(shop),field:S(field),old:S(oldV),new:S(newV),locked:{booleanValue:!!locked}}})
+    }).catch(function(){});
+  }catch(e){}
+}
+
 async function laboPatchQty(shop,key,val){
   var v=Math.max(0,parseInt(val)||0);
   var order=laboOrders[shop];
@@ -2751,6 +2763,7 @@ async function laboPatchQty(shop,key,val){
       var _dow=_monDate.getDay();
       _monDate.setDate(_monDate.getDate()+(_dow===0?-6:1-_dow));
       var _monStr=laboDs(_monDate);
+      _hlog('access:laboPatchQty-rizprod',dStr,shop,'riz',laboFishData[dStr+'__'+shop],v,fishLockedAcc(dStr));
       laboFishData[dStr+'__'+shop]=v;
       var _fsRizKey=(dStr+'__'+shop).replace(/__/g,'--');
       await fetch(_API+'/week_'+_monStr+'?updateMask.fieldPaths='+encodeURIComponent('`'+_fsRizKey+'`')+'&key='+_KEY,{
