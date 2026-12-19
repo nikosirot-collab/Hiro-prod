@@ -1077,6 +1077,19 @@ let _saveTimeout=null;
 let _dirtyKeys=new Set();
 function _markDirty(k){ _dirtyKeys.add(k); }
 
+// Historique des modifications riz / poisson (diagnostic) — collection additive "hiro-history".
+// Un document par évènement ; envoi en tâche de fond, toute erreur est ignorée (aucun impact sur l'interface).
+function _hlog(src,day,shop,field,oldV,newV,locked){
+  try{
+    if(oldV===newV) return;
+    var S=function(x){return {stringValue:(x===undefined||x===null)?'':String(x)};};
+    fetch(_API.replace('/hiro-production','/hiro-history')+'?key='+_KEY,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({fields:{ts:S(new Date().toISOString()),page:S('prod'),src:S(src),day:S(day),shop:S(shop),field:S(field),old:S(oldV),new:S(newV),locked:{booleanValue:!!locked}}})
+    }).catch(function(){});
+  }catch(e){}
+}
+
 // Encode/decode keys pour Firestore (__ pose problème comme séparateur de champs)
 function _encKey(k){ return k.replace(/__/g,'--'); }
 function _decKey(k){ return k.replace(/--/g,'__'); }
@@ -1417,12 +1430,13 @@ function setV(d,s,v){
       if(fd){
         ['t','s','a'].forEach(f=>{
           const fk=d+'__f__'+shop+'__'+f;
-          if(data[fk]===undefined){ data[fk]=fd[f]||0; _markDirty(fk); }
+          if(data[fk]===undefined){ data[fk]=fd[f]||0; _markDirty(fk); _hlog('prod:setV-gel',d,shop,'f_'+f,undefined,data[fk],true); }
         });
       }
     });
   }
   // Modifier le riz
+  _hlog('prod:setV',d,s,'riz',data[k],val,isFishLocked(d));
   data[k]=val;
   _markDirty(k);
   // Recalcul poisson uniquement si pas verrouillé
@@ -1435,7 +1449,7 @@ function setV(d,s,v){
           const fk=d+'__f__'+shop+'__'+f;
           const overrideKey=d+'__fo__'+shop+'__'+f; // flag override manuel
           // Recalculer sauf si override manuel explicite
-          if(!data[overrideKey]){ data[fk]=fd[f]; _markDirty(fk); }
+          if(!data[overrideKey]){ _hlog('prod:setV-recalcul',d,shop,'f_'+f,data[fk],fd[f],false); data[fk]=fd[f]; _markDirty(fk); }
         });
       }
     });
@@ -1463,11 +1477,13 @@ function setFishV(d,s,f,v,auto){
   const k=d+'__f__'+s+'__'+f;
   const overrideKey=d+'__fo__'+s+'__'+f;
   if(v===''||v===null){
+    _hlog('prod:setFishV-efface',d,s,'f_'+f,data[k],undefined,isFishLocked(d));
     delete data[k];
     delete data[overrideKey]; // Effacer le flag override
   } else {
     const val=parseInt(v);
     if(isNaN(val)) return;
+    _hlog('prod:setFishV-manuel',d,s,'f_'+f,data[k],val,isFishLocked(d));
     data[k]=val;
     data[overrideKey]=true; // Marquer comme override manuel
     _markDirty(k); _markDirty(overrideKey);
@@ -1503,7 +1519,7 @@ function subscribeWeek(){
             if(fd){
               ['t','s','a'].forEach(f=>{
                 const fk=dStr+'__f__'+shop+'__'+f;
-                if(data[fk]===undefined){ data[fk]=fd[f]||0; _markDirty(fk); filledSomething=true; }
+                if(data[fk]===undefined){ data[fk]=fd[f]||0; _markDirty(fk); filledSomething=true; _hlog('prod:gel-verrouillage',dStr,shop,'f_'+f,undefined,data[fk],true); }
               });
             }
           });
