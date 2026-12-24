@@ -263,7 +263,26 @@ function histDots(d,jo,curSent){
 }
 
 // ---- Bloc "Production du jour" : lecture seule des valeurs déjà publiées par hiro_prod ----
-var _PROD_FIELDS=['marm_prevu','marm_cuit','marm_melange','rolls_prevu','rolls_prevu_dsm','rolls_prevu_mgt','rolls_prevu_paita','rolls_prevu_ville'];
+var _PROD_FIELDS=['marm_prevu','marm_cuit','marm_melange','rolls_prevu','rolls_prevu_dsm','rolls_prevu_mgt','rolls_prevu_paita','rolls_prevu_ville','dsm','mgt','paita','ville','asia','evenement'];
+// Boules de riz du jour = somme des valeurs de riz par boutique (même règle que hiro_prod : 0 si la boutique est fermée)
+var _BOULES_KEYS=['dsm','mgt','paita','ville','asia','evenement'];
+var _BOULES_LABELS={dsm:'DSM',mgt:'MGT',paita:'Paita',ville:'Ville',asia:'Asia',evenement:'Événement'};
+var _BOULES_COLORS={dsm:'#1a5fa8',mgt:'#0d7a52',paita:'#b84a1a',ville:'#7a3db8'};
+var _joCache={ts:0,off:null};
+// Jours fermés (mode 'off') par boutique, mis en cache 5 min ; null si la lecture échoue
+async function getJoursOffMap(){
+  if(_joCache.off&&Date.now()-_joCache.ts<300000) return _joCache.off;
+  var r=await fetch('https://firestore.googleapis.com/v1/projects/hiro-sushi-nc/databases/(default)/documents/hiro-config/jours-off?key='+_KEY);
+  if(!r.ok) return null;
+  var j=await r.json(), out={};
+  ['dsm','mgt','paita','ville'].forEach(function(k){
+    out[k]=[];
+    var raw=j.fields&&j.fields[k]?j.fields[k].stringValue:null;
+    if(raw){ try{ JSON.parse(raw).forEach(function(e){ if(e.mode==='off') out[k].push(e.date); }); }catch(e){} }
+  });
+  _joCache={ts:Date.now(),off:out};
+  return out;
+}
 function _fnum(f){
   if(!f) return null;
   if(f.integerValue!==undefined) return parseInt(f.integerValue,10);
@@ -295,8 +314,21 @@ async function loadProdToday(){
   }
   el.setAttribute('data-ok','1');
   var m=vals.marm_prevu, rolls=vals.rolls_prevu;
+  // Boules de riz : si jours-off illisible, on n'affiche pas la ligne (plutôt qu'un total faux)
+  var offMap=null; try{ offMap=await getJoursOffMap(); }catch(e){}
+  var bTot=0, bParts=[];
+  if(offMap){
+    _BOULES_KEYS.forEach(function(k){
+      var v=vals[k]||0;
+      if(offMap[k]&&offMap[k].indexOf(today)!==-1) v=0;
+      if(v>0){
+        bTot+=v;
+        bParts.push('<span style="color:'+(_BOULES_COLORS[k]||'var(--text-hint)')+';">'+_BOULES_LABELS[k]+' '+v.toLocaleString('fr-FR')+'</span>');
+      }
+    });
+  }
   var body;
-  if(!(m>0)&&!(rolls>0)){
+  if(!(m>0)&&!(rolls>0)&&!(bTot>0)){
     body='<div style="padding:14px;text-align:center;color:var(--text-hint);font-size:12px;">Rien de planifié</div>';
   }else{
     var mTxt='<b>'+(m>0?m:0)+'</b> prévue'+(m>1?'s':'');
@@ -306,8 +338,14 @@ async function loadProdToday(){
     var parts=[];
     SHOPS.forEach(function(s){ var v=vals['rolls_prevu_'+s.key]; if(v>0) parts.push('<span style="color:'+s.color+';">'+s.label+' '+v+'</span>'); });
     if(parts.length) rTxt+=' <span style="font-size:11px;color:var(--text-hint);">('+parts.join(' · ')+')</span>';
-    body='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 14px;border-bottom:1px solid var(--border);font-size:13px;"><span style="font-weight:600;">Marmites</span><span>'+mTxt+'</span></div>'
-        +'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 14px;font-size:13px;"><span style="font-weight:600;">Rolls</span><span style="text-align:right;">'+rTxt+'</span></div>';
+    var bTxt='<b>'+bTot.toLocaleString('fr-FR')+'</b>';
+    if(bParts.length) bTxt+=' <span style="font-size:11px;color:var(--text-hint);">('+bParts.join(' · ')+')</span>';
+    var rows=[['Marmites',mTxt]];
+    if(bTot>0) rows.push(['Boules de riz',bTxt]);
+    rows.push(['Rolls',rTxt]);
+    body=rows.map(function(r,i){
+      return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 14px;'+(i<rows.length-1?'border-bottom:1px solid var(--border);':'')+'font-size:13px;"><span style="font-weight:600;white-space:nowrap;">'+r[0]+'</span><span style="text-align:right;">'+r[1]+'</span></div>';
+    }).join('');
   }
   el.innerHTML=body;
 }
