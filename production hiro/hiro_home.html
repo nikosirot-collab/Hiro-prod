@@ -99,6 +99,11 @@ async function checkHomePwd(){
     <div style="padding:14px;text-align:center;color:var(--text-hint);font-size:12px;">Chargement...</div>
   </div>
 
+  <div class="section-title">Production du jour</div>
+  <div id="prod-today" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;">
+    <div style="padding:14px;text-align:center;color:var(--text-hint);font-size:12px;">Chargement...</div>
+  </div>
+
   <div class="section-title">Commande boutiques</div>
   <div class="grid">
     <button class="tile" onclick="goTo('/Hiro-prod/production%20hiro/hiro_order_dsm.html')">
@@ -211,6 +216,102 @@ function agoStr(ts){
   return Math.round(mins/1440)+'j';
 }
 
+// ---- Historique des commandes sur 7 jours (pastilles) : lecture seule, rafraîchi toutes les 5 min ----
+var _hist={key:'',ts:0,sent:{}};
+// 7 jours de commande se terminant à "tomorrow" (dimanches exclus : jamais de commande)
+function histDates(tomorrow){
+  var out=[],d=new Date(tomorrow);
+  while(out.length<7){ if(d.getDay()!==0) out.unshift(dsHome(d)); d.setDate(d.getDate()-1); }
+  return out;
+}
+// Documents à lire : les 6 jours précédents (le jour en cours est déjà lu par loadShopSummary)
+function histIds(shopData){
+  var ids=[];
+  shopData.forEach(function(d){
+    var cur=dsHome(d.tomorrow);
+    histDates(d.tomorrow).forEach(function(ds){ if(ds!==cur) ids.push('order_'+ds+'_'+d.shop.key); });
+  });
+  return ids;
+}
+async function refreshHist(shopData){
+  var ids=histIds(shopData), key=ids.join(',');
+  if(key===_hist.key&&Date.now()-_hist.ts<300000) return false;
+  var res=await fetch('https://firestore.googleapis.com/v1/projects/hiro-sushi-nc/databases/(default)/documents:batchGet?key='+_KEY,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({documents:ids.map(function(id){return 'projects/hiro-sushi-nc/databases/(default)/documents/hiro-orders/'+id;})})
+  });
+  if(!res.ok) return false;
+  var arr=await res.json(), sent={};
+  (Array.isArray(arr)?arr:[]).forEach(function(it){
+    if(it.found&&it.found.fields&&it.found.fields.ts) sent[it.found.name.split('/').pop()]=true;
+  });
+  _hist={key:key,ts:Date.now(),sent:sent};
+  return true;
+}
+function histDots(d,jo,curSent){
+  var cur=dsHome(d.tomorrow), html='<div style="display:flex;gap:3px;margin-top:5px;">';
+  histDates(d.tomorrow).forEach(function(ds){
+    var isCur=ds===cur, off=jo.off.indexOf(ds)!==-1;
+    var sent=isCur?curSent:!!_hist.sent['order_'+ds+'_'+d.shop.key];
+    var bg=off?'transparent':(sent?'#27ae60':'var(--border)');
+    var bd=off?'1px dashed #aaa':'none';
+    var ring=isCur?'box-shadow:0 0 0 1.5px '+d.shop.color+';':'';
+    var lab=new Date(ds+'T00:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'})+' · '+(off?'fermé':(sent?'commande envoyée':'pas de commande'));
+    html+='<span title="'+lab+'" style="width:7px;height:7px;border-radius:50%;box-sizing:border-box;background:'+bg+';border:'+bd+';'+ring+'"></span>';
+  });
+  return html+'</div>';
+}
+
+// ---- Bloc "Production du jour" : lecture seule des valeurs déjà publiées par hiro_prod ----
+var _PROD_FIELDS=['marm_prevu','marm_cuit','marm_melange','rolls_prevu','rolls_prevu_dsm','rolls_prevu_mgt','rolls_prevu_paita','rolls_prevu_ville'];
+function _fnum(f){
+  if(!f) return null;
+  if(f.integerValue!==undefined) return parseInt(f.integerValue,10);
+  if(f.doubleValue!==undefined) return f.doubleValue;
+  return null;
+}
+async function loadProdToday(){
+  var el=document.getElementById('prod-today');
+  if(!el) return;
+  var now=new Date();
+  var nc=new Date(now.getTime()+now.getTimezoneOffset()*60000+11*3600000);
+  var today=dsHome(nc);
+  var mon=new Date(nc); mon.setDate(mon.getDate()+(nc.getDay()===0?-6:1-nc.getDay()));
+  var url='https://firestore.googleapis.com/v1/projects/hiro-sushi-nc/databases/(default)/documents/hiro-production/week_'+dsHome(mon)+'?key='+_KEY
+    +_PROD_FIELDS.map(function(f){return '&mask.fieldPaths='+encodeURIComponent('`'+today+'--'+f+'`');}).join('');
+  var vals={}, ok=false;
+  try{
+    var r=await fetch(url);
+    if(r.status===404){ ok=true; }
+    else if(r.ok){
+      var j=await r.json(), fl=j.fields||{};
+      _PROD_FIELDS.forEach(function(f){vals[f]=_fnum(fl[today+'--'+f]);});
+      ok=true;
+    }
+  }catch(e){}
+  if(!ok){
+    if(!el.getAttribute('data-ok')) el.innerHTML='<div style="padding:14px;text-align:center;color:var(--text-hint);font-size:12px;">—</div>';
+    return;
+  }
+  el.setAttribute('data-ok','1');
+  var m=vals.marm_prevu, rolls=vals.rolls_prevu;
+  var body;
+  if(!(m>0)&&!(rolls>0)){
+    body='<div style="padding:14px;text-align:center;color:var(--text-hint);font-size:12px;">Rien de planifié</div>';
+  }else{
+    var mTxt='<b>'+(m>0?m:0)+'</b> prévue'+(m>1?'s':'');
+    if(vals.marm_cuit!==null&&vals.marm_cuit!==undefined) mTxt+=' · '+vals.marm_cuit+' cuite'+(vals.marm_cuit>1?'s':'');
+    if(vals.marm_melange!==null&&vals.marm_melange!==undefined) mTxt+=' · '+vals.marm_melange+' mélangée'+(vals.marm_melange>1?'s':'');
+    var rTxt='<b>'+(rolls>0?rolls:0)+'</b>';
+    var parts=[];
+    SHOPS.forEach(function(s){ var v=vals['rolls_prevu_'+s.key]; if(v>0) parts.push('<span style="color:'+s.color+';">'+s.label+' '+v+'</span>'); });
+    if(parts.length) rTxt+=' <span style="font-size:11px;color:var(--text-hint);">('+parts.join(' · ')+')</span>';
+    body='<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 14px;border-bottom:1px solid var(--border);font-size:13px;"><span style="font-weight:600;">Marmites</span><span>'+mTxt+'</span></div>'
+        +'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 14px;font-size:13px;"><span style="font-weight:600;">Rolls</span><span style="text-align:right;">'+rTxt+'</span></div>';
+  }
+  el.innerHTML=body;
+}
+
 async function loadShopSummary(){
   var el=document.getElementById('shop-summary');
   if(!el) return;
@@ -277,6 +378,8 @@ async function loadShopSummary(){
       .catch(function(){return null;});
   }));
 
+  function render(){
+  var histOk=(histIds(shopData).join(',')===_hist.key);
   var rowsHtml='';
   if(pendingCount>0){
     rowsHtml+='<div onclick="location.href=\'/Hiro-prod/production%20hiro/hiro_prod.html#securite\'" style="display:flex;align-items:center;gap:8px;padding:11px 14px;background:#fff8e1;border-bottom:1px solid var(--border);cursor:pointer;">'
@@ -299,21 +402,27 @@ async function loadShopSummary(){
     rowsHtml+='<div style="display:flex;align-items:center;gap:10px;padding:11px 14px;'+(i<shopData.length-1?'border-bottom:1px solid var(--border);':'')+'">'
       +'<div style="width:8px;height:8px;border-radius:50%;background:'+presDot+';flex-shrink:0;"></div>'
       +'<div style="flex:1;"><div style="font-size:13px;font-weight:600;color:'+s.color+';">'+s.label+'</div>'
-      +'<div style="font-size:10px;color:var(--text-hint);">'+presLabel+'</div></div>'
+      +'<div style="font-size:10px;color:var(--text-hint);">'+presLabel+'</div>'
+      +(histOk?histDots(d,joursOff[s.key]||{off:[],rp:[],rpr:[]},!!hasTs):'')+'</div>'
       +'<div style="text-align:right;"><div style="font-size:11px;font-weight:600;color:'+orderColor+';">'+orderLabel+'</div>'
       +'<div style="font-size:9px;color:var(--text-hint);margin-top:1px;">'+dateLabel+'</div></div>'
       +'</div>';
   });
   el.innerHTML=rowsHtml;
+  }
+  render();
+  // Historique 7 jours : en cas d'échec, les pastilles restent simplement absentes
+  try{ if(await refreshHist(shopData)) render(); }catch(e){}
 }
-loadShopSummary();
-var _shopTimer=setInterval(loadShopSummary,60000);
+function refreshHome(){ loadShopSummary(); loadProdToday(); }
+refreshHome();
+var _shopTimer=setInterval(refreshHome,60000);
 document.addEventListener('visibilitychange',function(){
   if(document.hidden){
     if(_shopTimer){clearInterval(_shopTimer);_shopTimer=null;}
   } else if(!_shopTimer){
-    loadShopSummary();
-    _shopTimer=setInterval(loadShopSummary,60000);
+    refreshHome();
+    _shopTimer=setInterval(refreshHome,60000);
   }
 });
 </script>
