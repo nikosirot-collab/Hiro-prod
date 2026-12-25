@@ -2,7 +2,7 @@
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
-const { getFirestore } = require('firebase-admin/firestore');
+const { getFirestore, FieldPath } = require('firebase-admin/firestore');
 const webpush = require('web-push');
 const { changePassword, verifyAuth, MAX_FAILS, WINDOW_MS } = require('./lib');
 const { registerPush, sendTest } = require('./push');
@@ -107,6 +107,7 @@ exports.pushTest = onRequest({ ...opts, secrets: [VAPID_PRIVATE] }, handle((body
 const { onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const E = require('./events');
+const F = require('./fish-sync');
 
 // Envoie un message à tous les appareils abonnés à un rôle ; marque (sans supprimer) les abonnements périmés
 async function notifyRole(msg) {
@@ -159,6 +160,26 @@ exports.notifyRiz = onDocumentWritten({ ...trig, document: 'hiro-production/{doc
 exports.notifyApproval = onDocumentWritten({ ...trig, document: 'hiro-presence/{docId}' }, async (event) => {
   const msg = E.presenceMessage(snapData(event.data.before), snapData(event.data.after));
   if (msg) await notifyRole(msg);
+});
+
+// Découpes poisson : recalculées dès qu'un riz change (même si Prod est fermé). Le dernier riz l'emporte.
+exports.syncFish = onDocumentWritten({ region: 'us-central1', maxInstances: 3, memory: '256MiB', document: 'hiro-production/{docId}' }, async (event) => {
+  const docId = event.params.docId;
+  if (!docId.startsWith('week_')) return;
+  const entries = F.changedRizKeys(snapData(event.data.before), snapData(event.data.after));
+  if (!entries.length) return;
+  const ref = db.doc('hiro-production/' + docId);
+  const done = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);                  // version la plus récente : override et riz relus ici
+    if (!snap.exists) return [];
+    const plan = F.planFish(entries, snap.data(), Date.now());
+    if (!plan.length) return [];
+    const args = []; plan.forEach((p) => args.push(new FieldPath(p.key), p.value));
+    tx.update(ref, ...args);                         // uniquement ces champs, rien d'autre n'est touché
+    return plan;
+  });
+  for (const p of done) await db.collection('hiro-history').add({ ts: new Date().toISOString(), page: 'fn', src: 'fn:recalcul-decoupes', day: p.day, shop: p.shop, field: p.field, old: p.old === undefined ? '' : String(p.old), new: String(p.value), locked: false });
+  if (done.length) console.log('découpes recalculées', docId, JSON.stringify(done.map((p) => p.key + '=' + p.value)));
 });
 
 const sched = { region: 'australia-southeast1', timeZone: 'Pacific/Noumea', secrets: [VAPID_PRIVATE], memory: '256MiB', maxInstances: 1 };
