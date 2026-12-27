@@ -51,6 +51,7 @@ th{font-size:11px;font-weight:500;color:var(--text-muted);background:#faf9f6;pad
 .libre-lines{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
 .libre-row{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;}
 .libre-name{flex:1;border:none;background:none;font-size:13px;font-family:'DM Sans',sans-serif;color:var(--text);padding:0;}
+.libre-name{min-height:30px;}
 .libre-name:focus{outline:none;}
 .libre-name::placeholder{color:var(--text-hint);}
 .libre-qty{width:52px;height:30px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:14px;font-weight:600;text-align:center;font-family:'DM Mono',monospace;}
@@ -84,6 +85,7 @@ th{font-size:11px;font-weight:500;color:var(--text-muted);background:#faf9f6;pad
 .recap-bottom-col:last-child{border-right:none;}
 .recap-libre-row{display:flex;align-items:baseline;padding:6px 12px;gap:8px;border-bottom:1px solid var(--border);background:#fef9f0;}
 .recap-libre-row:last-child{border-bottom:none;}
+@media (max-width:480px){.recap-bottom{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;}.recap-bottom-col{min-width:0;overflow-wrap:anywhere;}.recap-bottom-col:nth-child(even){border-right:none;}.recap-bottom-col:nth-child(n+3){border-top:3px solid var(--border-strong);}}
 
 /* RECAP & HISTORIQUE */
 .rh-day-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px;overflow:hidden;}
@@ -333,7 +335,7 @@ function goHome(){
     <div class="section-header" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
       <div style="display:flex;align-items:center;gap:8px;">
         <span class="section-title">Riz semaine</span>
-        <button id="riz-today-btn" onclick="rizGoToday()" style="font-size:11px;padding:4px 10px;border-radius:20px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text-muted);">Semaine en cours</button>
+        <button id="riz-today-btn" onclick="rizGoToday()" style="min-height:32px;font-size:11px;padding:4px 10px;border-radius:20px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text-muted);">Semaine en cours</button>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <button onclick="rizChangeWeek(-1)" style="width:30px;height:30px;border-radius:6px;border:1px solid var(--border);background:none;cursor:pointer;font-size:14px;">←</button>

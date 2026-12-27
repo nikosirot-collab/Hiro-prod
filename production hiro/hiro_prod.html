@@ -149,6 +149,7 @@ body {
 }
 .nav-tab:hover { color: var(--text); }
 .nav-tab.active { color: var(--text); font-weight: 500; border-bottom-color: var(--text); }
+@media (max-width:480px){.app-header .subtitle,.app-header #clock{display:none;}.app-header > div:first-child{white-space:nowrap;}.nav-tabs{flex-wrap:nowrap;overflow-x:auto;}.nav-tab{flex-shrink:0;}.cmd-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;}.cmd-grid > div{min-width:0;overflow-wrap:anywhere;}.cmd-grid > div:nth-child(even){border-right:none!important;}.cmd-grid > div:nth-child(n+3){border-top:3px solid var(--border);}}
 
 /* MAIN */
 .main { padding: 1rem; max-width: 1600px; }
@@ -433,7 +434,7 @@ async function checkPwd(){
       <button class="week-btn" onclick="changeWeek(-1)">&#8592;</button>
       <span class="week-label" id="weekLabel"></span>
       <button class="week-btn" onclick="changeWeek(1)">&#8594;</button>
-      <button id="today-btn" onclick="goToday()" style="font-size:11px;padding:4px 10px;border-radius:20px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text-muted);margin-left:4px;">Semaine en cours</button>
+      <button id="today-btn" onclick="goToday()" style="min-height:32px;font-size:11px;padding:4px 10px;border-radius:20px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text-muted);margin-left:4px;">Semaine en cours</button>
     </div>
     <div class="controls">
       <span class="tz-tag">Nouméa — GMT+11</span>
@@ -2859,7 +2860,7 @@ function cmdRenderFiche(shop, order){
     :'<div style="text-align:right;"><div style="font-size:11px;color:var(--text-muted);">Recu a '+cmdFmtTime(order.ts)+'</div><span style="font-size:11px;padding:3px 10px;border-radius:20px;background:#fef3e2;color:#b07000;font-weight:600;">En attente validation</span></div>';
 
   var topSection=shop==='ville'
-    ?'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-bottom:3px solid var(--border);">'
+    ?'<div class="cmd-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr;border-bottom:3px solid var(--border);">'
       +'<div style="border-right:1px solid var(--border);">'+colTitle('Salade')+saladeRows+'</div>'
       +'<div style="border-right:1px solid var(--border);">'+colTitle('Riz / Poke')+midRows+'</div>'
       +'<div>'+colTitle('Plats chauds')+platsRows+'</div>'+'</div>'
@@ -2871,7 +2872,7 @@ function cmdRenderFiche(shop, order){
     +'<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:2px solid var(--border);">'
     +'<div style="font-size:16px;font-weight:700;color:'+color+'">'+label+'</div>'+statusBadge+'</div>'
     +topSection
-    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;">'
+    +'<div class="cmd-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr;">'
     +'<div style="border-right:1px solid var(--border);">'+colTitle('Dessert')+dessertRows+'</div>'
     +'<div style="border-right:1px solid var(--border);">'+colTitle('Tapas')+tapasRows+'</div>'
     +'<div>'+colTitle('CHR')+chrRows+'</div>'
