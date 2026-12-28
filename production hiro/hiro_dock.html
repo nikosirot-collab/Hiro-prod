@@ -159,6 +159,19 @@ body.dark .btn-save{color:#111;}
 .rc-cmd{width:64px;text-align:center;font-family:'DM Mono',monospace;color:var(--muted);}
 .rc-ligne .wk-inp{width:56px;}
 .rc-ecart{width:64px;font-size:11px;font-weight:600;color:#c0392b;}
+.rx{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);margin-bottom:12px;overflow:hidden;}
+.rx-tete{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:11px 14px;border-bottom:1px solid var(--border);font-weight:600;}
+.rx-date{font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap;}
+.rx-date.retard{color:#c0392b;font-weight:600;}
+.rx-ligne{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border);}
+.rx-art{flex:1;min-width:0;}
+.rx-art span{display:block;font-size:11px;color:var(--muted);}
+.rx-art .rx-ecart{color:#c0392b;font-weight:600;}
+.rx-qte{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.rx-qte button{width:40px;height:40px;border:1px solid var(--border-s);border-radius:8px;background:var(--bg);color:var(--dsm);font-size:20px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.rx-qte .wk-inp{width:48px;height:40px;font-size:17px;}
+.rx-valider{display:block;width:calc(100% - 20px);margin:10px;min-height:44px;border:none;border-radius:8px;background:var(--mgt);color:#fff;font-size:15px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.nav-nb{display:inline-block;min-width:18px;padding:0 5px;margin-left:5px;border-radius:9px;background:#d4900a;color:#fff;font-size:11px;font-weight:600;text-align:center;}
 .wk-inp.mod{border:2px solid var(--dsm);}
 .wk-recu{width:100%;max-width:56px;min-height:32px;border:none;border-radius:6px;background:var(--mgt);color:#fff;font-size:9px;white-space:nowrap;font-weight:600;cursor:pointer;padding:0;font-family:'DM Sans',sans-serif;}
 .wk-ok{font-size:11px;font-weight:600;color:var(--mgt);}
@@ -230,6 +243,7 @@ async function checkPwd(){
   <div class="nav-tab active" onclick="showPage('stock',this)">Stock</div>
   <div class="nav-tab" onclick="showPage('cf',this)">CF</div>
   <div class="nav-tab" onclick="showPage('fournisseurs',this)">Fournisseurs</div>
+  <div class="nav-tab" onclick="showPage('reception',this)">Réception<span id="rx-nb" class="nav-nb" style="display:none;"></span></div>
   <div class="nav-tab" onclick="showPage('sorties',this)">Sorties</div>
   <div class="nav-tab" onclick="showPage('asia',this)">Asia</div>
 </nav>
@@ -294,6 +308,11 @@ async function checkPwd(){
   <!-- PAGE FOURNISSEURS -->
   <div id="page-fournisseurs" class="page">
     <div id="fours-view"></div>
+  </div>
+
+  <!-- PAGE RÉCEPTION -->
+  <div id="page-reception" class="page">
+    <div id="rx-view"></div>
   </div>
 
   <!-- PAGE SORTIES -->
@@ -1041,9 +1060,11 @@ function ecartsDe(cmd,arts){
     return(art?esc(art.nom):'?')+(d>0?' : manque '+d:' : '+(-d)+' en plus');
   });
 }
-let _recep=null; // réception en cours de saisie : {four,date,valeurs:{article:texte}}
+const _recus={}; // quantités reçues modifiées, pas encore validées : "fournisseur|date|article" -> nombre
+const _rouvert=new Set(); // réceptions déjà validées rouvertes pour correction : "fournisseur|date"
 
 function renderFoursView(){
+  renderReception();
   const view=document.getElementById('fours-view');if(!view)return;
   if(!S.fournisseurs.length&&!S.cf_fournisseurs.length){
     view.innerHTML='<div class="placeholder"><div class="placeholder-icon">🚚</div>'+
@@ -1052,6 +1073,7 @@ function renderFoursView(){
     return;
   }
   const actif=document.activeElement&&view.contains(document.activeElement)?document.activeElement.id:'';
+  // (les quantités reçues tapées sont conservées dans _recus)
   let html='';
   if(S.fournisseurs.length){
     html+='<div class="fv-section-title">Fournisseurs Stock</div>';
@@ -1101,10 +1123,9 @@ function tableauSemaine(four,arts,cmds,decalage){
     if(duJour.some(function(c){return c.status==='draft';}))aEnvoyer=true;
     const envoyee=duJour.some(function(c){return c.status==='pending';});
     const recues=duJour.filter(function(c){return c.status==='received';});
-    const ouvrir='onclick="ouvrirReception(\''+four.id+'\',\''+j.date+'\')"';
+    const ouvrir='onclick="corrigerReception(\''+four.id+'\',\''+j.date+'\')"';
     let bouton='';
-    if(envoyee&&!decalage)bouton='<button class="wk-recu" '+ouvrir+'>Recevoir</button>';
-    else if(recues.length){
+    if(recues.length&&!envoyee){
       const ecart=recues.some(function(c){return ecartsDe(c,arts).length;});
       bouton='<button class="wk-lien'+(ecart?' ecart':'')+'" '+ouvrir+'>'+(ecart?'⚠ écart':'✓ reçu')+'</button>';
     }
@@ -1119,22 +1140,48 @@ function tableauSemaine(four,arts,cmds,decalage){
   return h;
 }
 
-function panneauReception(four,arts,cmds){
-  if(!_recep||_recep.four!==four.id)return'';
-  const duJour=cmds.filter(function(c){return jourDe(c)===_recep.date&&c.status!=='draft';});
-  let h='<div id="rc-panneau"><div class="sec-label">Réception du '+fmtDate(_recep.date)+' — commandé / reçu</div>';
-  lignesDuJour(duJour,arts).forEach(function(x){
-    const dejaRecue=duJour.every(function(c){return c.status==='received';});
-    const defaut=dejaRecue?x.recu:x.cmd;
-    const v=_recep.valeurs[x.art.id]!==undefined?_recep.valeurs[x.art.id]:defaut;
-    const d=x.cmd-(parseInt(v)||0);
-    h+='<div class="rc-ligne"><span>'+esc(x.art.nom)+'</span><span class="rc-cmd">'+x.cmd+'</span>'+
-      '<input class="wk-inp" id="rc-'+x.art.id+'" data-art="'+x.art.id+'" data-cmd="'+x.cmd+'" type="number" inputmode="numeric" min="0" value="'+v+'" oninput="saisirRecu(this)">'+
-      '<span class="rc-ecart">'+(d>0?'manque '+d:d<0?(-d)+' en plus':'')+'</span></div>';
+function renderReception(){
+  const view=document.getElementById('rx-view');if(!view)return;
+  const groupes=[];
+  [false,true].forEach(function(cf){
+    (cf?S.cf_fournisseurs:S.fournisseurs).forEach(function(four){
+      const arts=(cf?S.cf_articles:S.articles).filter(function(a){return a.fournisseurId===four.id;});
+      const cmds=S.commandes.filter(function(c){return c.fournisseurId===four.id&&c.status!=='draft'&&aDesQtes(c);});
+      [...new Set(cmds.map(jourDe))].forEach(function(date){
+        const duJour=cmds.filter(function(c){return jourDe(c)===date;});
+        const attendue=duJour.some(function(c){return c.status==='pending';});
+        if(attendue||_rouvert.has(four.id+'|'+date))groupes.push({four:four,date:date,arts:arts,cmds:duJour});
+      });
+    });
   });
-  h+='<div class="wk-save"><button class="btn-cancel" style="margin-right:auto;" onclick="fermerReception()">Annuler</button><button class="btn-save" onclick="validerReception()">Valider la réception</button></div></div>';
-  return h;
+  groupes.sort(function(a,b){return a.date.localeCompare(b.date);});
+  const nb=document.getElementById('rx-nb');
+  if(nb){nb.textContent=groupes.length;nb.style.display=groupes.length?'':'none';}
+  if(!groupes.length){
+    view.innerHTML='<div class="placeholder"><div class="placeholder-icon">📦</div><div class="placeholder-title">Aucune livraison attendue</div>'+
+      '<div class="placeholder-desc">Les commandes marquées « envoyée » apparaissent ici.</div></div>';
+    return;
+  }
+  const auj=today(),noms=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+  view.innerHTML=groupes.map(function(g){
+    const p=g.date.split('-');
+    const jour=noms[new Date(+p[0],p[1]-1,+p[2]).getDay()]+' '+fmtDate(g.date);
+    const dejaRecue=g.cmds.every(function(c){return c.status==='received';});
+    const quand=dejaRecue?'correction · '+jour:g.date<auj?'en retard · '+jour:g.date===auj?'aujourd\'hui':'attendu '+jour;
+    const cle=g.four.id+'|'+g.date;
+    return'<div class="rx" data-cle="'+cle+'"><div class="rx-tete"><span>'+esc(g.four.nom)+'</span><span class="rx-date'+(!dejaRecue&&g.date<auj?' retard':'')+'">'+quand+'</span></div>'+
+      lignesDuJour(g.cmds,g.arts).map(function(x){
+        const k=cle+'|'+x.art.id;
+        const v=_recus[k]!==undefined?_recus[k]:(dejaRecue?x.recu:x.cmd);
+        return'<div class="rx-ligne"><div class="rx-art">'+esc(x.art.nom)+'<span>commandé '+x.cmd+' '+esc(x.art.unite||'')+'</span><span class="rx-ecart">'+texteEcart(x.cmd,v)+'</span></div>'+
+          '<div class="rx-qte"><button type="button" aria-label="Moins" onclick="pasRecu(this,-1)">−</button>'+
+          '<input class="wk-inp" id="rx-'+k+'" data-k="'+k+'" data-art="'+x.art.id+'" data-cmd="'+x.cmd+'" type="number" inputmode="numeric" min="0" value="'+v+'" oninput="saisirRecu(this)">'+
+          '<button type="button" aria-label="Plus" onclick="pasRecu(this,1)">+</button></div></div>';
+      }).join('')+
+      '<button class="rx-valider" onclick="validerReception(\''+g.four.id+'\',\''+g.date+'\')">Valider la réception</button></div>';
+  }).join('');
 }
+function texteEcart(cmd,v){const d=cmd-(parseInt(v)||0);return d>0?'manque '+d:d<0?(-d)+' en plus':'';}
 
 function renderFourCardFV(four,cf){
   const arts=(cf?S.cf_articles:S.articles).filter(function(a){return a.fournisseurId===four.id;});
@@ -1184,7 +1231,7 @@ function renderFourCardFV(four,cf){
         '<span class="cmd-detail">'+detailCmd(cmd,arts)+'</span>'+
         (cmd.status==='draft'
           ?'<button class="btn-recu" style="background:#d4900a;" onclick="envoyerCmd(\''+cmd.id+'\')">Envoyée</button>'
-          :'<button class="btn-recu" onclick="ouvrirReception(\''+four.id+'\',\''+jourDe(cmd)+'\')">Recevoir</button>')+
+          :'<span class="cmd-received" style="color:#9a6700;">à réceptionner</span>')+
         '</div>';
     });
   }
@@ -1228,7 +1275,7 @@ function renderFourCardFV(four,cf){
     '</div>'+
     '</div></div>'+
     '<div class="four-body" id="'+pre+'-four-body-'+four.id+'"'+(isOpen?'':' style="display:none;"')+'>'+
-    panneauReception(four,arts,cmds)+manqueSec+weeks+thonSec+stockSec+pendingSec+histSec+
+    manqueSec+weeks+thonSec+stockSec+pendingSec+histSec+
     '</div></div>';
 }
 
@@ -1313,27 +1360,27 @@ async function marquerEnvoyee(fourId,decalage){
 }
 async function envoyerCmd(cmdId){await envoyer('env'+cmdId,function(c){return c.id===cmdId;});}
 
-function ouvrirReception(fourId,date){
-  if(Object.keys(_saisie).some(function(k){const p=k.split('|');return p[0]===fourId&&p[2]===date;})){
-    alert('Enregistrez d\'abord les quantités modifiées.');return;
-  }
-  _recep={four:fourId,date:date,valeurs:{}};
-  renderFoursView();
-  const p=document.getElementById('rc-panneau');if(p)p.scrollIntoView({block:'center'});
+function corrigerReception(fourId,date){
+  _rouvert.add(fourId+'|'+date);
+  renderReception();
+  showPage('reception',document.querySelector('.nav-tab[onclick*="\'reception\'"]'));
+  const c=document.querySelector('.rx[data-cle="'+fourId+'|'+date+'"]');if(c)c.scrollIntoView({block:'center'});
 }
-function fermerReception(){_recep=null;renderFoursView();}
 function saisirRecu(inp){
-  _recep.valeurs[inp.dataset.art]=inp.value;
-  const d=Number(inp.dataset.cmd)-(parseInt(inp.value)||0);
-  inp.parentNode.querySelector('.rc-ecart').textContent=d>0?'manque '+d:d<0?(-d)+' en plus':'';
+  _recus[inp.dataset.k]=inp.value;
+  inp.closest('.rx-ligne').querySelector('.rx-ecart').textContent=texteEcart(Number(inp.dataset.cmd),inp.value);
+}
+function pasRecu(btn,pas){
+  const inp=btn.parentNode.querySelector('input');
+  inp.value=Math.max(0,(parseInt(inp.value)||0)+pas);
+  saisirRecu(inp);
 }
 // Le stock ne reçoit que ce qui est réellement arrivé ; la quantité commandée reste enregistrée
-async function validerReception(){
-  if(!_recep)return;
-  const fourId=_recep.four,date=_recep.date;
+async function validerReception(fourId,date){
+  const carte=document.querySelector('.rx[data-cle="'+fourId+'|'+date+'"]');if(!carte)return;
   const cf=S.cf_fournisseurs.some(function(f){return f.id===fourId;});
   const recus={};
-  document.querySelectorAll('#rc-panneau input[data-art]').forEach(function(i){recus[i.dataset.art]=Math.max(0,parseInt(i.value)||0);});
+  carte.querySelectorAll('input[data-art]').forEach(function(i){recus[i.dataset.art]=Math.max(0,parseInt(i.value)||0);});
   await unique('rc'+fourId+date,async function(){
     const ok=await fbTx([cf?'cf-mouvements':'mouvements','commandes'],function(mvts,cmds){
       cmds=copieCmds(cmds);
@@ -1353,7 +1400,8 @@ async function validerReception(){
       return[entrees.length?mvts.concat(entrees):null,cmds];
     });
     if(!ok)return;
-    _recep=null;
+    _rouvert.delete(fourId+'|'+date);
+    Object.keys(_recus).forEach(function(k){if(k.indexOf(fourId+'|'+date+'|')===0)delete _recus[k];});
     renderFoursView();renderStock();renderCF();
   });
 }
