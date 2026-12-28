@@ -131,6 +131,7 @@ body.dark .f-inp:focus,body.dark .f-sel:focus{background:#252525;}
 body.dark .cmd-inp:focus{background:#252525;}
 body.dark .e-inp,body.dark .e-sel{background:#252525;}
 body.dark .hdr{background:#1a1a1a;}
+body.dark .btn-save{color:#111;}
 </style>
 </head>
 <body>
@@ -185,8 +186,9 @@ async function checkPwd(){
     </div>
   </div>
   <div class="hdr-right" style="display:flex;align-items:center;gap:10px;">
-    <button id="btn-theme" onclick="toggleTheme()" style="background:none;border:none;font-size:16px;cursor:pointer;color:#aaa;padding:0;min-width:32px;min-height:32px;line-height:1;-webkit-tap-highlight-color:transparent;">🌙</button>
     <span id="clock"></span>
+    <button id="btn-theme" onclick="toggleTheme()" title="Mode sombre" style="width:32px;height:32px;border-radius:8px;border:none;background:rgba(255,255,255,0.15);color:#fff;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;-webkit-tap-highlight-color:transparent;">🌙</button>
+    <button id="btn-reload" onclick="this.style.transform='rotate(360deg)';this.style.transition='transform .5s';setTimeout(function(){location.reload();},300)" title="Recharger" style="width:32px;height:32px;border-radius:8px;border:none;background:rgba(255,255,255,0.15);color:#fff;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;-webkit-tap-highlight-color:transparent;">↻</button>
   </div>
 </header>
 
@@ -407,6 +409,7 @@ async function fbRead(doc){
   if(res.status===404)return{list:[],time:null};
   if(!res.ok)throw new Error('lecture '+doc+' '+res.status);
   const j=await res.json();
+  if(j._offline)throw new Error('lecture '+doc+' hors ligne');
   return{list:(j.fields&&j.fields.list)?JSON.parse(j.fields.list.stringValue):[],time:j.updateTime};
 }
 // Relit les listes, applique la modification, puis enregistre seulement si personne n'a écrit entre-temps
@@ -428,6 +431,8 @@ async function _fbTx(docs,mutate){
         if(res.status===400||res.status===404||res.status===409){await new Promise(function(r){setTimeout(r,150*(essai+1));});continue;}
         throw new Error('écriture '+res.status);
       }
+      // Hors ligne, le service worker répond « 200 » sans rien envoyer : seule une vraie réponse porte commitTime
+      if(!(await res.json()).commitTime)throw new Error('écriture non confirmée');
     }
     docs.forEach(function(doc,i){S[_KEYS[doc]]=neuves[i]||listes[i];});
     return;
