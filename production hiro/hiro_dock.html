@@ -96,7 +96,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);fon
 
 /* JOURS DE LIVRAISON */
 .jours-row{display:flex;flex-wrap:wrap;gap:4px;}
-.jour-chip{font-size:11px;font-family:'DM Mono',monospace;padding:3px 8px;border-radius:5px;border:1px solid var(--border-s);color:var(--muted);background:var(--bg);cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;}
+.jour-chip{font-size:11px;font-family:'DM Mono',monospace;padding:6px 9px;border-radius:5px;border:1px solid var(--border-s);color:var(--muted);background:var(--bg);cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;}
 .jour-chip.on{background:var(--dsm-l);color:var(--dsm);border-color:var(--dsm);}
 .fv-jours{font-size:11px;color:var(--hint);margin-top:1px;}
 
@@ -175,6 +175,10 @@ body.dark .btn-save{color:#111;}
 .rx-recent{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border);}
 .rx-recent:last-child{border-bottom:none;}
 .rx-recent button{min-height:36px;padding:0 12px;border:1px solid var(--border-s);border-radius:8px;background:var(--bg);color:var(--dsm);font-weight:600;font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.jours-titre{font-size:11px;font-weight:600;color:var(--muted);margin-bottom:-3px;}
+.fv-jours b{font-weight:600;color:var(--dsm);}
+.four-head>div{min-width:0;}
+.four-head input{width:100%;}
 .wk-inp.mod{border:2px solid var(--dsm);}
 .wk-recu{width:100%;max-width:56px;min-height:32px;border:none;border-radius:6px;background:var(--mgt);color:#fff;font-size:9px;white-space:nowrap;font-weight:600;cursor:pointer;padding:0;font-family:'DM Sans',sans-serif;}
 .wk-ok{font-size:11px;font-weight:600;color:var(--mgt);}
@@ -267,6 +271,17 @@ async function checkPwd(){
       <div class="form-row">
         <input class="f-inp" id="new-four-contact" type="text" placeholder="Nom du contact">
       </div>
+      <div class="jours-titre">Jours de commande</div>
+      <div class="jours-row" id="new-four-cmd">
+        <span class="jour-chip" onclick="toggleJour(this)">Lun</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Mar</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Mer</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Jeu</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Ven</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Sam</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Dim</span>
+      </div>
+      <div class="jours-titre">Jours de livraison</div>
       <div class="jours-row" id="new-four-jours">
         <span class="jour-chip" onclick="toggleJour(this)">Lun</span>
         <span class="jour-chip" onclick="toggleJour(this)">Mar</span>
@@ -298,6 +313,26 @@ async function checkPwd(){
       </div>
       <div class="form-row">
         <input class="f-inp" id="cf-new-four-contact" type="text" placeholder="Nom du contact">
+      </div>
+      <div class="jours-titre">Jours de commande</div>
+      <div class="jours-row" id="cf-new-four-cmd">
+        <span class="jour-chip" onclick="toggleJour(this)">Lun</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Mar</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Mer</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Jeu</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Ven</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Sam</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Dim</span>
+      </div>
+      <div class="jours-titre">Jours de livraison</div>
+      <div class="jours-row" id="cf-new-four-jours">
+        <span class="jour-chip" onclick="toggleJour(this)">Lun</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Mar</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Mer</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Jeu</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Ven</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Sam</span>
+        <span class="jour-chip" onclick="toggleJour(this)">Dim</span>
       </div>
       <div class="form-btns">
         <button class="btn-cancel" onclick="hideNewFourFormCF()">Annuler</button>
@@ -596,12 +631,30 @@ function renderStock(){
   el.innerHTML=html;
 }
 
+function chipsJours(ident,choisis){
+  return'<div class="jours-row" id="'+ident+'">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(function(d){
+    return'<span class="jour-chip'+((choisis||[]).indexOf(d)>=0?' on':'')+'" onclick="toggleJour(this)">'+d+'</span>';
+  }).join('')+'</div>';
+}
+function lireJours(ident){return[...document.querySelectorAll('#'+ident+' .jour-chip.on')].map(function(c){return c.textContent.trim();});}
+function videJours(ident){document.querySelectorAll('#'+ident+' .jour-chip').forEach(function(c){c.classList.remove('on');});}
+function joursLine(four){
+  const parts=[];
+  if(four.joursCmd&&four.joursCmd.length)parts.push('Commande <b>'+esc(four.joursCmd.join(' · '))+'</b>');
+  if(four.jours&&four.jours.length)parts.push('Livraison <b>'+esc(four.jours.join(' · '))+'</b>');
+  return parts.length?'<div class="fv-jours">'+parts.join(' → ')+'</div>':'';
+}
+// Étiquette affichée le jour où il faut passer commande (heure de Nouméa)
+function aCommander(four){
+  const jour=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'][_todayNC().getDay()];
+  return(four.joursCmd||[]).indexOf(jour)>=0?'<span style="font-size:10px;background:#c0392b;color:#fff;border-radius:20px;padding:2px 8px;margin-left:6px;font-weight:600;white-space:nowrap;">À commander aujourd\'hui</span>':'';
+}
 function fourContactLine(four){
   const parts=[];
   if(four.contact)parts.push(esc(four.contact));
   if(four.telephone)parts.push('<a href="tel:'+esc(four.telephone)+'" style="color:inherit;" onclick="event.stopPropagation()">'+esc(four.telephone)+'</a>');
   if(four.email)parts.push('<a href="mailto:'+esc(four.email)+'" style="color:inherit;" onclick="event.stopPropagation()">'+esc(four.email)+'</a>');
-  return parts.length?'<div class="fv-jours">'+parts.join(' · ')+'</div>':'';
+  return joursLine(four)+(parts.length?'<div class="fv-jours">'+parts.join(' · ')+'</div>':'');
 }
 function renderFourCard(four,arts,isOpen){
   const artRows=arts.map(function(a){return renderArtRow(a);}).join('');
@@ -610,7 +663,7 @@ function renderFourCard(four,arts,isOpen){
     '<div class="four-head-info" onclick="toggleFour(\''+four.id+'\')">'+
     '<span class="four-arrow'+(isOpen?' open':'')+'" id="four-arrow-'+four.id+'">&#8964;</span>'+
     '<div style="flex:1;min-width:0;">'+
-    '<span class="four-name">'+esc(four.nom)+'</span>'+
+    '<span class="four-name">'+esc(four.nom)+'</span>'+aCommander(four)+
     fourContactLine(four)+
     '</div>'+
     '<span class="four-count">'+arts.length+'</span>'+
@@ -658,7 +711,7 @@ function toggleJour(el){el.classList.toggle('on');}
 function hideNewFourForm(){
   document.getElementById('new-four-form').style.display='none';
   document.getElementById('new-four-btn').style.display='flex';
-  document.querySelectorAll('#new-four-jours .jour-chip').forEach(function(c){c.classList.remove('on');});
+  videJours('new-four-jours');videJours('new-four-cmd');
   document.getElementById('new-four-tel').value='';
   document.getElementById('new-four-email').value='';
   document.getElementById('new-four-contact').value='';
@@ -666,22 +719,17 @@ function hideNewFourForm(){
 async function addFour(){
   const inp=document.getElementById('new-four-inp');
   const nom=inp.value.trim();if(!nom){inp.focus();return;}
-  const jours=[...document.querySelectorAll('#new-four-jours .jour-chip.on')].map(function(c){return c.textContent.trim();});
+  const jours=lireJours('new-four-jours'),joursCmd=lireJours('new-four-cmd');
   const telephone=document.getElementById('new-four-tel').value.trim();
   const email=document.getElementById('new-four-email').value.trim();
   const contact=document.getElementById('new-four-contact').value.trim();
   await unique('addFour',async function(){
-    if(!await fbAdd('fournisseurs',{id:uid(),nom,jours,telephone,email,contact}))return;
+    if(!await fbAdd('fournisseurs',{id:uid(),nom,jours,joursCmd,telephone,email,contact}))return;
     hideNewFourForm();renderStock();renderFoursView();
   });
 }
 function editFourName(id){
   const four=S.fournisseurs.find(function(f){return f.id===id;});if(!four)return;
-  const current=four.jours||[];
-  const days=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
-  const chips=days.map(function(d){
-    return'<span class="jour-chip'+(current.indexOf(d)>=0?' on':'')+'" onclick="toggleJour(this)">'+d+'</span>';
-  }).join('');
   const head=document.getElementById('four-head-'+id);
   head.innerHTML=
     '<div style="display:flex;flex-direction:column;gap:8px;flex:1;padding:4px 0;">'+
@@ -696,7 +744,8 @@ function editFourName(id){
     '<input class="e-inp" id="efn-email-'+id+'" type="email" placeholder="Email" value="'+esc(four.email||'')+'">'+
     '</div>'+
     '<input class="e-inp" id="efn-contact-'+id+'" type="text" placeholder="Nom du contact" value="'+esc(four.contact||'')+'">'+
-    '<div class="jours-row" id="efn-jours-'+id+'">'+chips+'</div>'+
+    '<div class="jours-titre">Jours de commande</div>'+chipsJours('efn-cmd-'+id,four.joursCmd)+
+    '<div class="jours-titre">Jours de livraison</div>'+chipsJours('efn-jours-'+id,four.jours)+
     '</div>';
   document.getElementById('efn-'+id).focus();
 }
@@ -704,11 +753,11 @@ async function saveFourName(id){
   const inp=document.getElementById('efn-'+id);
   const nom=inp.value.trim();if(!nom){inp.focus();return;}
   const idx=S.fournisseurs.findIndex(function(f){return f.id===id;});if(idx===-1)return;
-  const jours=[...document.querySelectorAll('#efn-jours-'+id+' .jour-chip.on')].map(function(c){return c.textContent.trim();});
+  const jours=lireJours('efn-jours-'+id),joursCmd=lireJours('efn-cmd-'+id);
   const telephone=document.getElementById('efn-tel-'+id).value.trim();
   const email=document.getElementById('efn-email-'+id).value.trim();
   const contact=document.getElementById('efn-contact-'+id).value.trim();
-  if(!await fbPatch('fournisseurs',id,{nom,jours,telephone,email,contact}))return;
+  if(!await fbPatch('fournisseurs',id,{nom,jours,joursCmd,telephone,email,contact}))return;
   renderStock();renderFoursView();
 }
 async function deleteFour(id){
@@ -844,7 +893,7 @@ function renderFourCardCF(four,arts,isOpen){
     '<div class="four-head-info" onclick="toggleFourCF(\''+four.id+'\')">'+
     '<span class="four-arrow'+(isOpen?' open':'')+'" id="cf-four-arrow-'+four.id+'">&#8964;</span>'+
     '<div style="flex:1;min-width:0;">'+
-    '<span class="four-name">'+esc(four.nom)+'</span>'+
+    '<span class="four-name">'+esc(four.nom)+'</span>'+aCommander(four)+
     fourContactLine(four)+
     '</div>'+
     '<span class="four-count">'+arts.length+'</span>'+
@@ -887,6 +936,7 @@ function showNewFourFormCF(){
 function hideNewFourFormCF(){
   document.getElementById('cf-new-four-form').style.display='none';
   document.getElementById('cf-new-four-btn').style.display='flex';
+  videJours('cf-new-four-jours');videJours('cf-new-four-cmd');
   document.getElementById('cf-new-four-tel').value='';
   document.getElementById('cf-new-four-email').value='';
   document.getElementById('cf-new-four-contact').value='';
@@ -897,8 +947,9 @@ async function addFourCF(){
   const telephone=document.getElementById('cf-new-four-tel').value.trim();
   const email=document.getElementById('cf-new-four-email').value.trim();
   const contact=document.getElementById('cf-new-four-contact').value.trim();
+  const jours=lireJours('cf-new-four-jours'),joursCmd=lireJours('cf-new-four-cmd');
   await unique('addFourCF',async function(){
-    if(!await fbAdd('cf-fournisseurs',{id:uid(),nom,telephone,email,contact}))return;
+    if(!await fbAdd('cf-fournisseurs',{id:uid(),nom,jours,joursCmd,telephone,email,contact}))return;
     hideNewFourFormCF();renderCF();renderFoursView();
   });
 }
@@ -918,6 +969,8 @@ function editFourNameCF(id){
     '<input class="e-inp" id="cf-efn-email-'+id+'" type="email" placeholder="Email" value="'+esc(four.email||'')+'">'+
     '</div>'+
     '<input class="e-inp" id="cf-efn-contact-'+id+'" type="text" placeholder="Nom du contact" value="'+esc(four.contact||'')+'">'+
+    '<div class="jours-titre">Jours de commande</div>'+chipsJours('cf-efn-cmd-'+id,four.joursCmd)+
+    '<div class="jours-titre">Jours de livraison</div>'+chipsJours('cf-efn-jours-'+id,four.jours)+
     '</div>';
   document.getElementById('cf-efn-'+id).focus();
 }
@@ -928,7 +981,8 @@ async function saveFourNameCF(id){
   const telephone=document.getElementById('cf-efn-tel-'+id).value.trim();
   const email=document.getElementById('cf-efn-email-'+id).value.trim();
   const contact=document.getElementById('cf-efn-contact-'+id).value.trim();
-  if(!await fbPatch('cf-fournisseurs',id,{nom,telephone,email,contact}))return;
+  const jours=lireJours('cf-efn-jours-'+id),joursCmd=lireJours('cf-efn-cmd-'+id);
+  if(!await fbPatch('cf-fournisseurs',id,{nom,jours,joursCmd,telephone,email,contact}))return;
   renderCF();renderFoursView();
 }
 async function deleteFourCF(id){
@@ -1296,7 +1350,7 @@ function renderFourCardFV(four,cf){
     '<div class="four-head"><div class="four-head-info" onclick="toggleFourF'+(cf?'VCF':'V')+'(\''+four.id+'\')">'+
     '<span class="four-arrow'+(isOpen?' open':'')+'" id="'+pre+'-four-arrow-'+four.id+'">&#8964;</span>'+
     '<div style="flex:1;min-width:0;">'+
-    '<span class="four-name">'+esc(four.nom)+'</span>'+badge+thonBadgeHtml(four.id)+
+    '<span class="four-name">'+esc(four.nom)+'</span>'+aCommander(four)+badge+thonBadgeHtml(four.id)+
     fourContactLine(four)+
     '</div>'+
     '</div></div>'+
