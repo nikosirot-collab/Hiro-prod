@@ -172,6 +172,9 @@ body.dark .btn-save{color:#111;}
 .rx-qte .wk-inp{width:48px;height:40px;font-size:17px;}
 .rx-valider{display:block;width:calc(100% - 20px);margin:10px;min-height:44px;border:none;border-radius:8px;background:var(--mgt);color:#fff;font-size:15px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;}
 .nav-nb{display:inline-block;min-width:18px;padding:0 5px;margin-left:5px;border-radius:9px;background:#d4900a;color:#fff;font-size:11px;font-weight:600;text-align:center;}
+.rx-recent{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border);}
+.rx-recent:last-child{border-bottom:none;}
+.rx-recent button{min-height:36px;padding:0 12px;border:1px solid var(--border-s);border-radius:8px;background:var(--bg);color:var(--dsm);font-weight:600;font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;}
 .wk-inp.mod{border:2px solid var(--dsm);}
 .wk-recu{width:100%;max-width:56px;min-height:32px;border:none;border-radius:6px;background:var(--mgt);color:#fff;font-size:9px;white-space:nowrap;font-weight:600;cursor:pointer;padding:0;font-family:'DM Sans',sans-serif;}
 .wk-ok{font-size:11px;font-weight:600;color:var(--mgt);}
@@ -500,7 +503,21 @@ async function unique(cle,fn){
   _enCours.add(cle);
   try{await fn();}finally{_enCours.delete(cle);}
 }
+let _okTimer=null;
+function showOk(msg){
+  const erreur=document.getElementById('dock-alerte');if(erreur&&!erreur.querySelector('button').textContent.startsWith('R'))erreur.remove();
+  let el=document.getElementById('dock-ok');
+  if(!el){
+    el=document.createElement('div');el.id='dock-ok';el.setAttribute('role','status');
+    el.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));background:var(--mgt);color:#fff;border-radius:10px;padding:14px;font-size:14px;font-weight:600;z-index:500;text-align:center;';
+    el.onclick=function(){el.remove();};
+    document.body.appendChild(el);
+  }
+  el.textContent=msg;
+  clearTimeout(_okTimer);_okTimer=setTimeout(function(){el.remove();},6000);
+}
 function showAlerte(msg,bouton){
+  const vert=document.getElementById('dock-ok');if(vert)vert.remove();
   let el=document.getElementById('dock-alerte');
   if(!el){
     el=document.createElement('div');el.id='dock-alerte';
@@ -1142,7 +1159,8 @@ function tableauSemaine(four,arts,cmds,decalage){
 
 function renderReception(){
   const view=document.getElementById('rx-view');if(!view)return;
-  const groupes=[];
+  const groupes=[],recentes=[];
+  const limite=_fmtDate(new Date(_todayNC().getTime()-7*86400000));
   [false,true].forEach(function(cf){
     (cf?S.cf_fournisseurs:S.fournisseurs).forEach(function(four){
       const arts=(cf?S.cf_articles:S.articles).filter(function(a){return a.fournisseurId===four.id;});
@@ -1150,16 +1168,24 @@ function renderReception(){
       [...new Set(cmds.map(jourDe))].forEach(function(date){
         const duJour=cmds.filter(function(c){return jourDe(c)===date;});
         const attendue=duJour.some(function(c){return c.status==='pending';});
-        if(attendue||_rouvert.has(four.id+'|'+date))groupes.push({four:four,date:date,arts:arts,cmds:duJour});
+        if(attendue||_rouvert.has(four.id+'|'+date)){groupes.push({four:four,date:date,arts:arts,cmds:duJour});return;}
+        const recuLe=duJour.map(function(c){return c.recuLe||jourDe(c);}).sort().pop();
+        if(recuLe>=limite)recentes.push({four:four,date:date,recuLe:recuLe,ecarts:duJour.reduce(function(t,c){return t.concat(ecartsDe(c,arts));},[])});
       });
     });
   });
   groupes.sort(function(a,b){return a.date.localeCompare(b.date);});
   const nb=document.getElementById('rx-nb');
   if(nb){nb.textContent=groupes.length;nb.style.display=groupes.length?'':'none';}
+  recentes.sort(function(a,b){return b.recuLe.localeCompare(a.recuLe)||b.date.localeCompare(a.date);});
+  const listeRecentes=recentes.length?'<div class="fv-section-title">Reçues récemment</div><div class="rx">'+recentes.map(function(r){
+    return'<div class="rx-recent"><div class="rx-art">'+esc(r.four.nom)+'<span>livraison du '+fmtDate(r.date)+'</span>'+
+      (r.ecarts.length?'<span class="rx-ecart">⚠ '+r.ecarts.join(', ')+'</span>':'<span style="color:var(--mgt);">✓ conforme</span>')+
+      '</div><button type="button" onclick="corrigerReception(\''+r.four.id+'\',\''+r.date+'\')">Corriger</button></div>';
+  }).join('')+'</div>':'';
   if(!groupes.length){
     view.innerHTML='<div class="placeholder"><div class="placeholder-icon">📦</div><div class="placeholder-title">Aucune livraison attendue</div>'+
-      '<div class="placeholder-desc">Les commandes marquées « envoyée » apparaissent ici.</div></div>';
+      '<div class="placeholder-desc">Les commandes marquées « envoyée » apparaissent ici.</div></div>'+listeRecentes;
     return;
   }
   const auj=today(),noms=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
@@ -1179,7 +1205,7 @@ function renderReception(){
           '<button type="button" aria-label="Plus" onclick="pasRecu(this,1)">+</button></div></div>';
       }).join('')+
       '<button class="rx-valider" onclick="validerReception(\''+g.four.id+'\',\''+g.date+'\')">Valider la réception</button></div>';
-  }).join('');
+  }).join('')+listeRecentes;
 }
 function texteEcart(cmd,v){const d=cmd-(parseInt(v)||0);return d>0?'manque '+d:d<0?(-d)+' en plus':'';}
 
@@ -1381,12 +1407,16 @@ async function validerReception(fourId,date){
   const cf=S.cf_fournisseurs.some(function(f){return f.id===fourId;});
   const recus={};
   carte.querySelectorAll('input[data-art]').forEach(function(i){recus[i.dataset.art]=Math.max(0,parseInt(i.value)||0);});
+  const four=(cf?S.cf_fournisseurs:S.fournisseurs).find(function(f){return f.id===fourId;});
+  const manque=[...carte.querySelectorAll('input[data-art]')].reduce(function(t,i){return t+Math.max(0,Number(i.dataset.cmd)-recus[i.dataset.art]);},0);
   await unique('rc'+fourId+date,async function(){
+    let ajout=0,retrait=0;
     const ok=await fbTx([cf?'cf-mouvements':'mouvements','commandes'],function(mvts,cmds){
       cmds=copieCmds(cmds);
       const duJour=cmds.filter(function(c){return c.fournisseurId===fourId&&jourDe(c)===date&&c.status!=='draft';});
       if(!duJour.length)return[null,null];
       const entrees=[];
+      ajout=0;retrait=0; // recalculés si l'écriture est retentée
       Object.keys(recus).forEach(function(art){
         const avant=sommeRecue(duJour.filter(function(c){return c.status==='received';}),art);
         const lignes=[];
@@ -1394,12 +1424,16 @@ async function validerReception(fourId,date){
         let reste=recus[art];
         lignes.forEach(function(l,i){l.qteRecue=i===lignes.length-1?reste:Math.min(l.qte,reste);reste-=l.qteRecue;});
         const delta=recus[art]-avant;
+        if(lignes.length){if(delta>0)ajout+=delta;else retrait-=delta;}
         if(delta&&lignes.length)entrees.push({id:uid(),articleId:art,delta:delta,type:avant?'correction_reception':'entree',date:today(),note:duJour[0].id});
       });
       duJour.forEach(function(c){if(c.status!=='received'){c.status='received';c.recuLe=today();}});
       return[entrees.length?mvts.concat(entrees):null,cmds];
     });
     if(!ok)return;
+    const u=function(n){return n+' unité'+(n>1?'s':'');};
+    const stock=[ajout?u(ajout)+' ajoutée'+(ajout>1?'s':'')+' au stock':'',retrait?u(retrait)+' retirée'+(retrait>1?'s':'')+' du stock':''].filter(Boolean).join(', ')||'aucun changement de stock';
+    showOk('✓ Réception '+(four?four.nom:'')+' enregistrée : '+stock+(manque?' · il manque '+u(manque):''));
     _rouvert.delete(fourId+'|'+date);
     Object.keys(_recus).forEach(function(k){if(k.indexOf(fourId+'|'+date+'|')===0)delete _recus[k];});
     renderFoursView();renderStock();renderCF();
