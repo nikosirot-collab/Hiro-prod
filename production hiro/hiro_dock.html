@@ -227,6 +227,8 @@ async function checkPwd(){
   var r=await _verifyAuth('staff',{hash:stored});
   if(r.ok) document.getElementById('login-screen').style.display='none';
 })();
+// Déverrouillage partagé depuis hiro_home — n'interfère pas avec le mécanisme ci-dessus
+(async function(){var homeHash=localStorage.getItem('hiro-home-hash');if(!homeHash)return;var r=await _verifyAuth('home',{hash:homeHash});if(r.ok)document.getElementById('login-screen').style.display='none';})();
 </script>
 
 <!-- HEADER -->
@@ -240,10 +242,12 @@ async function checkPwd(){
   </div>
   <div class="hdr-right" style="display:flex;align-items:center;gap:10px;">
     <span id="clock"></span>
+    <button id="home-btn" onclick="location.href='/Hiro-prod/production%20hiro/hiro_home.html'" title="Retour à l'accueil" style="display:none;width:32px;height:32px;border-radius:8px;border:none;background:rgba(255,255,255,0.15);color:#fff;font-size:15px;cursor:pointer;align-items:center;justify-content:center;flex-shrink:0;-webkit-tap-highlight-color:transparent;">🏠</button>
     <button id="btn-theme" onclick="toggleTheme()" title="Mode sombre" style="width:32px;height:32px;border-radius:8px;border:none;background:rgba(255,255,255,0.15);color:#fff;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;-webkit-tap-highlight-color:transparent;">🌙</button>
     <button id="btn-reload" onclick="this.style.transform='rotate(360deg)';this.style.transition='transform .5s';setTimeout(function(){location.reload();},300)" title="Recharger" style="width:32px;height:32px;border-radius:8px;border:none;background:rgba(255,255,255,0.15);color:#fff;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;-webkit-tap-highlight-color:transparent;">↻</button>
   </div>
 </header>
+<script>if(sessionStorage.getItem('hiro-from-home')==='1')document.getElementById('home-btn').style.display='flex';</script>
 
 <!-- NAV -->
 <nav class="nav">
